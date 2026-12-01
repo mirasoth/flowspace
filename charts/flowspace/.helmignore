@@ -15,3 +15,18 @@
 .idea/
 *.tmproj
 .vscode/
+
+# Local / machine-specific artifacts — gitignored, but helm package does NOT
+# read .gitignore, so they must be excluded here too. These files hold real
+# LLM API keys, personal notification addresses and internal endpoints; they
+# must never ship inside a distributable chart .tgz. Local installs still read
+# them via `helm -f values.local.yaml` / `--set-file` (which bypass .helmignore).
+# Only the committed, sanitized config/templates/ are packaged (the `*` glob
+# does not cross `/`, so config/templates/*.yml stays included).
+config/*.yml
+config/*.yaml
+config/*.local.yml
+config/*.local.yaml
+values.local.yaml
+*.local.yaml
+*.local.yml

@@ -6,6 +6,88 @@ Kubernetes deployment for [flowspace](../..). It deploys:
 - **PostgreSQL with pgvector** — `pgvector/pgvector:pg16` (StatefulSet + PVC)
 - **MinIO** — S3-compatible object storage (StatefulSet + PVC)
 - **Bucket creation** — an init container on the server pod
+- **flowjet** — the ACP execution plane (Deployment + Service + ConfigMap + PVC)
+
+flowspace drives agent sessions over ACP against flowjet. The chart deploys
+flowjet in-cluster and bridges the two through the **shared S3 workspace tree**
+(same pattern as miracloud `agentspace` ↔ `flowjet-agentspace`): flowspace
+writes `<bucket>/workspaces/<wsId>/...` and flowjet syncs
+`s3://<bucket>/workspaces` via `FLOWJET_WORKSPACE_SYNC_SOURCE`, using the same
+bucket and credentials. `FLOWSPACE_ACP_AGENT_URL` is wired to the bundled
+flowjet Service automatically.
+
+## Local deploy with your real `~/.flowjet/config`
+
+The chart ships a simplified values-rendered `nano.yml` by default. To deploy
+with your **actual local flowjet agent config** (all providers, router profiles,
+classifier, observability, host rules in `soothe.yml`) copied from
+`~/.flowjet/config`:
+
+Sanitized upstream config templates from the sibling `soothe` project are
+committed under `config/templates/` (`nano.yml`, `soothe.yml`, `daemon.yml`) as
+reference material — they contain only `${VAR}` placeholders, no credentials.
+
+> **Never put your real config files inside the chart directory.** They are
+> excluded from packaged charts by `.helmignore` (Helm does not read
+> `.gitignore`), so `helm package` can never ship real keys / personal
+> addresses. Supply their **contents** through values instead (below).
+
+1. Generate a **gitignored** `values.local.yaml` that embeds both config files
+   verbatim and fills every `${VAR}` placeholder from your shell env, then build
+   the server image locally:
+
+   ```bash
+   python3 scripts/gen-local-values.py   # embeds config + writes values.local.yaml
+   docker build -t flowspace-server:local .
+   ```
+
+   `values.local.yaml` is gitignored **and** `.helmignore`d (it holds real API
+   keys). It sets, at minimum:
+
+   ```yaml
+   image:
+     repository: flowspace-server
+     tag: local
+     pullPolicy: IfNotPresent
+   flowjet:
+     config:
+       fromFiles: true
+       nanoContent: |        # verbatim ~/.flowjet/config/nano.yml
+         ...
+       sootheContent: |      # verbatim ~/.flowjet/config/soothe.yml
+         ...
+       env:                  # every ${VAR} referenced by the two files
+         DASHSCOPE_API_KEY: "<your-key>"
+         HY_API_KEY: "<your-key>"
+         # ... etc
+   ```
+
+   With `fromFiles: true` the chart mounts `nanoContent` + `sootheContent`
+   verbatim into a ConfigMap and injects `config.env` into the flowjet pod via
+   a Secret (`envFrom`), so the loader can expand `${VAR}` at startup. The
+   ConfigMap itself holds only `${VAR}` placeholders, never real keys.
+   `workspace-sync.json` stays chart-rendered (it must point at the in-cluster
+   MinIO, not the `localhost` endpoint in your local config).
+
+   You can also skip the generator and pass the contents directly:
+
+   ```bash
+   helm upgrade --install flowspace ./charts/flowspace -n flowspace \
+     --create-namespace \
+     --set flowjet.config.fromFiles=true \
+     --set-file flowjet.config.nanoContent=~/.flowjet/config/nano.yml \
+     --set-file flowjet.config.sootheContent=~/.flowjet/config/soothe.yml \
+     -f ./charts/flowspace/values.local.yaml --wait
+   ```
+
+3. Install on a local cluster (e.g. colima/k3s, whose docker runtime sees the
+   locally-built image):
+
+   ```bash
+   helm upgrade --install flowspace ./charts/flowspace \
+     -n flowspace --create-namespace \
+     -f ./charts/flowspace/values.local.yaml --wait
+   ```
 
 ## Install
 
@@ -16,7 +98,8 @@ docker build -t <registry>/flowspace-server:0.1.0 .
 docker push <registry>/flowspace-server:0.1.0
 ```
 
-Then install with your image and production credentials:
+Then install with your image and production credentials. Set the flowjet LLM
+provider key so agent turns can reach a model:
 
 ```bash
 helm install flowspace ./charts/flowspace \
@@ -24,7 +107,15 @@ helm install flowspace ./charts/flowspace \
   --set image.repository=<registry>/flowspace-server \
   --set postgresql.auth.password=<strong-password> \
   --set minio.auth.rootPassword=<strong-password> \
-  --set config.acpAgentUrl=ws://flowjet:8618/acp
+  --set flowjet.provider.apiKey=<dashscope-api-key>
+```
+
+To use an external ACP agent instead of the bundled flowjet, disable it and
+point `config.acpAgentUrl` at that agent:
+
+```bash
+  --set flowjet.enabled=false \
+  --set config.acpAgentUrl=ws://my-flowjet:8618/acp
 ```
 
 Expose the API (optional):
@@ -75,8 +166,13 @@ process starts. Disable it with
 | `image.repository` | `flowspace-server` | Server image |
 | `image.tag` | `.Chart.AppVersion` | Server image tag |
 | `service.port` | `8620` | HTTP port |
-| `config.acpAgentUrl` | `ws://flowjet:8618/acp` | flowjet ACP endpoint |
+| `config.acpAgentUrl` | `ws://flowjet:8618/acp` | External ACP endpoint (ignored when `flowjet.enabled=true`) |
 | `config.enableWeb` | `false` | Builtin web dashboard |
+| `flowjet.enabled` | `true` | Bundle the flowjet ACP execution plane |
+| `flowjet.image.repository` | `registry.../flowjet-server` | flowjet image |
+| `flowjet.image.tag` | `2.3.5` | flowjet image tag |
+| `flowjet.provider.apiKey` | `""` | DashScope LLM key (or use `flowjet.existingSecret`) |
+| `flowjet.existingSecret` | `""` | Pre-created Secret with `DASHSCOPE_API_KEY` |
 | `postgresql.enabled` | `true` | Bundle pgvector Postgres |
 | `minio.enabled` | `true` | Bundle MinIO |
 | `minio.createBucket.enabled` | `true` | Create bucket via init container |

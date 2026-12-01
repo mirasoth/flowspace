@@ -1,6 +1,6 @@
 apiVersion: v2
 name: flowspace
-description: Deploy flowspace (server, PostgreSQL/pgvector and MinIO) on Kubernetes.
+description: Deploy flowspace (server, PostgreSQL/pgvector, MinIO and the flowjet ACP execution plane) on Kubernetes.
 type: application
 version: 0.1.0
 # Keep in sync with internal/version.Version (the server's reported version).

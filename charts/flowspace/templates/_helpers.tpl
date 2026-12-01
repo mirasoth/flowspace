@@ -74,6 +74,52 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-minio" (include "flowspace.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/* flowjet (ACP execution plane) component name. */}}
+{{- define "flowspace.flowjet.fullname" -}}
+{{- printf "%s-flowjet" (include "flowspace.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Secret name holding flowjet credentials (LLM provider keys). */}}
+{{- define "flowspace.flowjet.secretName" -}}
+{{- if .Values.flowjet.existingSecret -}}
+{{- .Values.flowjet.existingSecret -}}
+{{- else -}}
+{{- printf "%s-flowjet-secret" (include "flowspace.fullname" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Resolve the flowspace ACP agent URL.
+Bundled flowjet: ws://<flowjet-service>:8618/acp
+External:        config.acpAgentUrl as-is (operator points at their own agent).
+*/}}
+{{- define "flowspace.acpAgentUrl" -}}
+{{- if .Values.flowjet.enabled -}}
+{{- printf "ws://%s:%v/acp" (include "flowspace.flowjet.fullname" .) .Values.flowjet.service.port -}}
+{{- else -}}
+{{- .Values.config.acpAgentUrl -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Resolve the S3 endpoint URL used by flowjet's workspace sync (s3fs).
+Bundled MinIO: http://<minio-service>:<apiPort>
+External:      externalS3.endpoint, with http/https chosen from tlsEnabled.
+*/}}
+{{- define "flowspace.syncEndpointUrl" -}}
+{{- if .Values.minio.enabled -}}
+{{- printf "http://%s:%v" (include "flowspace.minio.fullname" .) .Values.minio.service.apiPort -}}
+{{- else -}}
+{{- $scheme := ternary "https" "http" .Values.externalS3.tlsEnabled -}}
+{{- printf "%s://%s" $scheme .Values.externalS3.endpoint -}}
+{{- end -}}
+{{- end -}}
+
+{{/* S3 bucket used as the shared workspace tree (flowspace writes, flowjet syncs). */}}
+{{- define "flowspace.syncBucket" -}}
+{{- include "flowspace.s3Bucket" . -}}
+{{- end -}}
+
 {{/* Secret name holding flowspace credentials. */}}
 {{- define "flowspace.secretName" -}}
 {{- if .Values.existingSecret -}}

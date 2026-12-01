@@ -43,8 +43,16 @@ spec:
       # so we wait for the dependencies and create the bucket before it starts.
       # This avoids a crash-loop on a fresh install (a post-install hook Job
       # would run too late for the first pods).
-      {{- if or .Values.postgresql.enabled .Values.minio.enabled }}
+      {{- if or .Values.postgresql.enabled .Values.minio.enabled .Values.flowjet.enabled }}
       initContainers:
+        {{- if .Values.flowjet.enabled }}
+        # flowspace MUST depend on the flowjet ACP plane. Agent turns dial the
+        # ACP endpoint, so wait for the bundled flowjet Service to be reachable
+        # before the server starts accepting traffic.
+        - name: wait-for-flowjet
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z {{ include "flowspace.flowjet.fullname" . }} {{ .Values.flowjet.service.port }}; do echo waiting for flowjet; sleep 2; done"]
+        {{- end }}
         {{- if .Values.postgresql.enabled }}
         - name: wait-for-postgresql
           image: busybox:1.36
@@ -125,7 +133,7 @@ spec:
             - name: FLOWSPACE_S3_BUCKET_LOOKUP
               value: {{ include "flowspace.s3BucketLookup" . | quote }}
             - name: FLOWSPACE_ACP_AGENT_URL
-              value: {{ .Values.config.acpAgentUrl | quote }}
+              value: {{ include "flowspace.acpAgentUrl" . | quote }}
             - name: FLOWSPACE_ACP_QUERY_TIMEOUT
               value: {{ .Values.config.acpQueryTimeout | quote }}
             - name: FLOWSPACE_OWNER

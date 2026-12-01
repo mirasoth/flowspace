@@ -3,62 +3,164 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F7FBE3">
+  <meta name="color-scheme" content="light">
   <title>flowspace</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%236CCB00%27%2F%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2734%27%20r%3D%2717%27%20fill%3D%27%23FFE500%27%2F%3E%3Cpath%20d%3D%27M30%2017%20A17%2017%200%200%201%2047%2034%20L30%2034%20Z%27%20fill%3D%27%23FFF6A8%27%2F%3E%3Cpath%20d%3D%27M43%2015%20q11%20-7%2016%204%20q-11%207%20-16%20-4%20Z%27%20fill%3D%27%234E9E00%27%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="/assets/style.css">
 </head>
-<body>
-  <header>
-    <h1>flowspace</h1>
-    <span id="owner-badge" class="badge"></span>
+<body data-api-base="">
+  <!-- ============ Header ============ -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="34" height="34" role="img">
+          <rect x="1" y="1" width="38" height="38" rx="11" fill="var(--slime)"/>
+          <circle cx="18" cy="22" r="12" fill="var(--lemon)"/>
+          <path d="M18 10 A12 12 0 0 1 30 22 L18 22 Z" fill="var(--lemon-highlight)"/>
+          <path d="M27 8 q8 -6 12 3 q-8 6 -12 -3 Z" fill="var(--slime-strong)"/>
+        </svg>
+      </span>
+      <h1 class="wordmark">flowspace</h1>
+    </div>
+    <div class="header-badges">
+      <span id="active-ws-badge" class="badge badge-active-ws is-empty">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span class="badge-prefix">Workspace:</span>
+        <span id="active-ws-name">none selected</span>
+      </span>
+      <span id="health-badge" class="badge status-pill idle" role="status">checking…</span>
+      <span id="owner-badge" class="badge"></span>
+    </div>
   </header>
-  <main>
-    <aside id="sidebar">
+
+  <main class="layout">
+    <!-- ============ Sidebar: workspaces ============ -->
+    <aside id="sidebar" class="sidebar" aria-label="Workspaces">
       <div class="panel">
-        <h2>Workspaces</h2>
-        <button id="new-ws-btn" class="btn btn-primary">+ New Workspace</button>
-        <ul id="ws-list" class="list"></ul>
+        <div class="panel-head">
+          <h2 class="panel-title">Workspaces</h2>
+          <span id="ws-count" class="panel-count" aria-hidden="true"></span>
+        </div>
+        <button id="new-ws-btn" class="btn btn-primary btn-block" type="button">+ New Workspace</button>
+        <ul id="ws-list" class="list ws-list" aria-label="Workspace list"></ul>
+        <p id="ws-empty-hint" class="panel-hint">Create a workspace to get started.</p>
+      </div>
+      <div class="sidebar-foot">
+        <span class="sidebar-foot-mark" aria-hidden="true">🍋</span>
+        <span>flowspace · citrus neon</span>
       </div>
     </aside>
-    <section id="content">
-      <div id="ws-detail" class="hidden">
-        <div class="tabs">
-          <button class="tab active" data-tab="sessions">Sessions</button>
-          <button class="tab" data-tab="files">Files</button>
-          <button class="tab" data-tab="tasks">Tasks</button>
+
+    <!-- ============ Main content ============ -->
+    <section id="content" class="content">
+      <div id="ws-detail" class="ws-detail hidden">
+        <div class="tabs" role="tablist" aria-label="Workspace sections">
+          <button class="tab active" data-tab="sessions" type="button" role="tab" aria-selected="true" aria-controls="tab-sessions">Sessions</button>
+          <button class="tab" data-tab="files" type="button" role="tab" aria-selected="false" aria-controls="tab-files">Files</button>
+          <button class="tab" data-tab="tasks" type="button" role="tab" aria-selected="false" aria-controls="tab-tasks">Tasks</button>
+          <button class="tab" data-tab="memory" type="button" role="tab" aria-selected="false" aria-controls="tab-memory">Memory</button>
         </div>
-        <div id="tab-sessions" class="tab-panel">
-          <button id="new-session-btn" class="btn">+ New Session</button>
-          <ul id="session-list" class="list"></ul>
-          <div id="chat-box" class="chat hidden">
-            <div id="chat-log" class="chat-log"></div>
-            <div class="chat-input">
-              <input id="prompt-input" type="text" placeholder="Send a message..." />
-              <button id="prompt-send" class="btn btn-primary">Send</button>
+
+        <!-- ----- Sessions tab ----- -->
+        <div id="tab-sessions" class="tab-panel" role="tabpanel" aria-label="Sessions">
+          <div class="toolbar session-toolbar">
+            <button id="new-session-btn" class="btn btn-primary" type="button">+ New Session</button>
+            <div class="toolbar-group">
+              <button id="cancel-session-btn" class="btn btn-danger-ghost" type="button" disabled>Cancel</button>
+              <button id="reset-session-btn" class="btn" type="button" disabled>Reset</button>
+              <button id="delete-session-btn" class="btn btn-danger" type="button" disabled>Delete</button>
+            </div>
+          </div>
+          <div class="session-layout">
+            <ul id="session-list" class="list session-list" aria-label="Session list"></ul>
+            <div id="chat-box" class="chat hidden">
+              <div class="chat-head">
+                <span id="chat-session-name" class="chat-title">Session</span>
+                <span id="chat-status" class="status-pill idle">idle</span>
+              </div>
+              <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+              <div id="thinking-line" class="thinking-line hidden" aria-live="polite"></div>
+              <div class="chat-input">
+                <input id="prompt-input" class="input" type="text" placeholder="Send a message…" autocomplete="off" aria-label="Message" />
+                <button id="prompt-send" class="btn btn-primary" type="button">Send</button>
+              </div>
             </div>
           </div>
         </div>
-        <div id="tab-files" class="tab-panel hidden">
-          <div class="file-toolbar">
-            <input id="file-path" type="text" placeholder="path/to/file" />
-            <button id="upload-btn" class="btn">Upload</button>
-            <button id="mkdir-btn" class="btn">Mkdir</button>
-            <button id="refresh-files-btn" class="btn">Refresh</button>
+
+        <!-- ----- Files tab ----- -->
+        <div id="tab-files" class="tab-panel hidden" role="tabpanel" aria-label="Files">
+          <nav id="file-breadcrumb" class="breadcrumb" aria-label="File path"></nav>
+          <div class="toolbar file-toolbar">
+            <input id="file-path" class="input" type="text" placeholder="path/to/file or folder/" aria-label="File path" />
+            <button id="upload-btn" class="btn" type="button">Upload</button>
+            <button id="mkdir-btn" class="btn" type="button">New folder</button>
+            <button id="refresh-files-btn" class="btn btn-icon" type="button" aria-label="Refresh files" title="Refresh">⟳</button>
+            <input id="file-upload-input" class="visually-hidden" type="file" aria-hidden="true" />
           </div>
-          <ul id="file-list" class="list"></ul>
+          <div id="file-drop" class="file-drop" aria-label="Upload drop target">
+            <span class="file-drop-icon" aria-hidden="true">⬆</span>
+            <span class="file-drop-text">Drop files here to upload into the current folder</span>
+          </div>
+          <div class="file-list-head" aria-hidden="true">
+            <span>Name</span><span>Size</span><span>Actions</span>
+          </div>
+          <ul id="file-list" class="file-list" aria-label="Files and folders"></ul>
         </div>
-        <div id="tab-tasks" class="tab-panel hidden">
-          <div class="task-input">
-            <input id="task-label" type="text" placeholder="Task instruction..." />
-            <button id="create-task-btn" class="btn btn-primary">Create Task</button>
+
+        <!-- ----- Tasks tab ----- -->
+        <div id="tab-tasks" class="tab-panel hidden" role="tabpanel" aria-label="Tasks">
+          <div class="toolbar task-input">
+            <input id="task-label" class="input" type="text" placeholder="Task instruction…" aria-label="Task instruction" />
+            <button id="create-task-btn" class="btn btn-primary" type="button">Create Task</button>
           </div>
-          <ul id="task-list" class="list"></ul>
+          <ul id="task-list" class="list task-list" aria-label="Task list"></ul>
+        </div>
+
+        <!-- ----- Memory tab ----- -->
+        <div id="tab-memory" class="tab-panel hidden" role="tabpanel" aria-label="Memory">
+          <div class="toolbar memory-search">
+            <input id="memory-query" class="input" type="search" placeholder="Search memory…" aria-label="Memory query" />
+            <button id="memory-search-btn" class="btn btn-primary" type="button">Search</button>
+          </div>
+          <ul id="memory-list" class="list memory-list" aria-label="Memory results"></ul>
         </div>
       </div>
+
+      <!-- ----- Empty state ----- -->
       <div id="empty-state" class="empty-state">
-        <p>Select or create a workspace to get started.</p>
+        <div class="empty-state-inner">
+          <span class="empty-state-icon" aria-hidden="true">🍋</span>
+          <h2>No workspace selected</h2>
+          <p>Select a workspace on the left, or create a new one to get started.</p>
+        </div>
       </div>
     </section>
   </main>
+
+  <!-- ============ Shared feedback regions ============ -->
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <dialog id="input-dialog" class="dialog" aria-labelledby="input-dialog-title">
+    <form id="input-dialog-form" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="input-dialog-title" class="dialog-title">Input</h2>
+        <button id="input-dialog-close" class="btn btn-icon dialog-close" type="button" aria-label="Close dialog" title="Close">×</button>
+      </div>
+      <p id="input-dialog-message" class="dialog-message"></p>
+      <label id="input-dialog-label" class="dialog-field" for="input-dialog-input">
+        <span class="dialog-field-label">Value</span>
+        <input id="input-dialog-input" class="input" type="text" autocomplete="off" />
+      </label>
+      <p id="input-dialog-error" class="dialog-error hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="input-dialog-cancel" class="btn" type="button">Cancel</button>
+        <button id="input-dialog-confirm" class="btn btn-primary" type="submit">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/assets/app.js"></script>
 </body>
 </html>

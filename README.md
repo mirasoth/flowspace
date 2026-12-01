@@ -49,24 +49,45 @@ export FLOWSPACE_ENABLE_WEB=true
 
 The server listens on `:8620` by default.
 
+When enabled, the web dashboard is served from `/` as a build-less,
+dependency-free embedded bundle (no frontend toolchain or CDN) with a bright
+lemon-slime theme. It is workspace-first: manage workspaces, browse and edit
+S3-backed workspace files and folders (CRUD), and manage sessions scoped to the
+active workspace, plus tasks and memory search. The dashboard stays optional
+and disabled by default (`FLOWSPACE_ENABLE_WEB=false`).
+
 ### Kubernetes / Helm
 
 For a cluster deployment, use the bundled [Helm chart](charts/flowspace). It deploys
-the flowspace server together with PostgreSQL (pgvector), MinIO, and a
-bucket-creation step, with options to use external managed services instead:
+the flowspace server together with PostgreSQL (pgvector), MinIO, a bucket-creation
+step, and the **flowjet** ACP execution plane that flowspace depends on, with
+options to use external managed services instead. flowspace and flowjet are
+bridged over ACP and a shared S3 workspace tree:
 
 ```bash
 # 1. Build and push the server image (see Dockerfile)
 docker build -t <registry>/flowspace-server:0.1.0 .
 docker push <registry>/flowspace-server:0.1.0
 
-# 2. Install the chart
+# 2. Install the chart (set the flowjet LLM key so agent turns work)
 helm install flowspace ./charts/flowspace \
   --namespace flowspace --create-namespace \
   --set image.repository=<registry>/flowspace-server \
   --set postgresql.auth.password=<strong-password> \
   --set minio.auth.rootPassword=<strong-password> \
-  --set config.acpAgentUrl=ws://flowjet:8618/acp
+  --set flowjet.provider.apiKey=<dashscope-api-key>
+```
+
+For a **local cluster deploy using your real `~/.flowjet/config`** (embedded into
+a gitignored values file with all `${VAR}` placeholders filled from your shell
+env — never committed or packaged), see
+["Local deploy with your real `~/.flowjet/config`"](charts/flowspace/README.md#local-deploy-with-your-real-flowjetconfig):
+
+```bash
+python3 scripts/gen-local-values.py
+docker build -t flowspace-server:local .
+helm upgrade --install flowspace ./charts/flowspace -n flowspace \
+  --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 ```
 
 See [charts/flowspace/README.md](charts/flowspace/README.md) for ingress,

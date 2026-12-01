@@ -81,7 +81,10 @@ config:
   s3TLSEnabled: false
   s3Region: ""
   acpQueryTimeout: "30m"
-  # ACP agent (flowjet) WebSocket endpoint. Required for agent sessions.
+  # ACP agent (flowjet) WebSocket endpoint. Required for agent sessions. When
+  # the bundled flowjet is enabled (flowjet.enabled=true) the chart wires this
+  # automatically to the in-cluster flowjet Service and this value is ignored;
+  # set it explicitly only when flowjet.enabled=false (external ACP agent).
   acpAgentUrl: "ws://flowjet:8618/acp"
   # Optional OpenAI-compatible embeddings for vector memory (empty disables it).
   embedding:
@@ -154,6 +157,107 @@ minio:
       repository: minio/mc
       tag: latest
       pullPolicy: IfNotPresent
+
+# ---- flowjet (ACP execution plane) --------------------------------------------
+# flowspace drives agent sessions over ACP (WebSocket /acp) against a flowjet
+# server. This deploys flowjet in-cluster and bridges the two through the SHARED
+# S3 workspace tree, mirroring miracloud agentspace's `flowjet-agentspace` plane:
+#   flowspace writes  <bucket>/workspaces/<wsId>/...  to MinIO
+#   flowjet syncs     s3://<bucket>/workspaces        via FLOWJET_WORKSPACE_SYNC_SOURCE
+# so agent file edits land back in flowspace's object store. Both sides use the
+# SAME bucket and the SAME credentials (flowjet's AWS_* come from the flowspace
+# secret), which is the single source of truth for the bridge.
+#
+# Set flowjet.enabled=false to point flowspace at an external ACP agent instead
+# (config.acpAgentUrl is then used verbatim).
+flowjet:
+  enabled: true
+  # Config source. fromFiles=true mounts your real local agent config verbatim
+  # instead of the simplified values-rendered nano.yml below. That preserves the
+  # full local config (all providers, router profiles, classifier,
+  # observability, soothe.yml host rules). Supply the file CONTENTS via
+  # nanoContent / sootheContent using `helm --set-file` (see scripts/gen-local-values.py
+  # and config/README.md) — never commit them here. The source files are excluded
+  # from packaged charts by .helmignore, so real keys / personal addresses never
+  # ship in a .tgz. Also populate config.env with every ${VAR} placeholder the
+  # files reference; the chart injects them into the flowjet pod as a Secret
+  # via envFrom (flowjet expands ${VAR} at load time).
+  config:
+    fromFiles: false
+    # Verbatim file contents (multi-line strings), injected with --set-file.
+    # Leave empty unless fromFiles=true; see values.local.yaml (gitignored).
+    nanoContent: ""
+    sootheContent: ""
+    env: {}
+  image:
+    repository: registry.cn-hangzhou.aliyuncs.com/lacogito/flowjet-server
+    tag: "2.3.5"
+    pullPolicy: IfNotPresent
+  # Single replica + RWO PVC: session/workspace state is node-local. Rolling two
+  # pods would fight over the volume, hence the Recreate strategy.
+  replicas: 1
+  service:
+    port: 8618
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /flowjet
+  resources: {}
+  # The flowjet image declares `USER flowjet` (a NAME, not numeric), so
+  # runAsNonRoot needs an explicit numeric uid or kubelet refuses the pod
+  # ("cannot verify user is non-root"). 997 is the image's flowjet system user
+  # (uid=gid=997); fsGroup 997 makes a fresh (root-owned) PVC group-writable.
+  # Override these together if you swap flowjet.image for one with a different
+  # uid/gid.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 997
+    runAsGroup: 997
+    fsGroup: 997
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  # LLM provider. Secrets are env-only: nano.yml holds ${DASHSCOPE_API_KEY} and
+  # flowjet expands it at load time, so the ConfigMap never carries credentials.
+  provider:
+    apiKey: ""
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # Optional Bearer auth on flowjet's /v1 endpoints (empty = no auth).
+  apiKey: ""
+  # Pre-created Secret holding the key DASHSCOPE_API_KEY. When set, the chart
+  # does not render the flowjet secret. The S3 credentials still come from the
+  # flowspace secret (see flowspace.secretName), not from this one.
+  existingSecret: ""
+  # Extra env vars for the flowjet container.
+  extraEnv: []
+  # nano.yml rendered into a ConfigMap from values (never a raw file mount) so
+  # provider/router/agent config stays in one source. sqlite + sqlite_vec keep
+  # this plane dependency-free — no extra PostgreSQL databases to provision.
+  nano:
+    providers:
+      - name: dashscope
+        providerType: openai
+        apiBaseUrl: "${DASHSCOPE_BASE_URL}"
+        apiKey: "${DASHSCOPE_API_KEY}"
+        models:
+          - glm-5.2
+          - qwen3.7-plus
+          - qwen3.6-flash
+          - text-embedding-v4
+    routerProfiles:
+      - name: production
+        router:
+          default: "dashscope:glm-5.2"
+          fast: "dashscope:qwen3.6-flash"
+          think: "dashscope:glm-5.2"
+          image: "dashscope:qwen3.7-plus"
+    activeRouterProfile: production
+    embeddingProfile:
+      modelRole: dashscope:text-embedding-v4
+      dims: 1536
 
 # ---- external services (used when a bundled dep is disabled) -----------------
 # When postgresql.enabled=false, build the DSN from these values.

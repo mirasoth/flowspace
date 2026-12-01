@@ -1,0 +1,283 @@
+{{/* flowjet — ACP execution plane for flowspace (mirrors miracloud's
+     flowjet-agentspace product template).
+
+     The bridge between flowspace and flowjet has two halves:
+       1. ACP:   flowspace dials ws://<this-service>:8618/acp (wired via the
+                 flowspace.acpAgentUrl helper into FLOWSPACE_ACP_AGENT_URL).
+       2. Files: both sides share ONE S3 workspace tree. flowspace writes
+                 <bucket>/workspaces/<wsId>/... ; flowjet materializes/persists
+                 from s3://<bucket>/workspaces (FLOWJET_WORKSPACE_SYNC_SOURCE)
+                 using the SAME bucket + credentials. workspace-sync.json points
+                 s3fs at the (bundled or external) MinIO endpoint.
+
+     nano.yml is rendered from values (flowjet.nano) by default. Set
+     flowjet.config.fromFiles=true to instead mount the real local config files
+     verbatim. Supply their contents through flowjet.config.nanoContent /
+     sootheContent (e.g. `helm --set-file flowjet.config.nanoContent=...`), NOT as
+     files inside the chart: the local files are excluded from packaged charts
+     via .helmignore so real keys/personal addresses never ship in a .tgz. This
+     preserves the full local agent config (providers, router profiles,
+     classifier, observability, host rules). Credentials stay env-only in BOTH
+     modes: flowjet expands ${VAR} at load time, so the ConfigMap holds no
+     secrets. */}}
+{{- if .Values.flowjet.enabled }}
+{{- $fj := .Values.flowjet }}
+{{- $full := include "flowspace.flowjet.fullname" . }}
+{{- $labels := include "flowspace.labels" . }}
+{{- $fromFiles := $fj.config.fromFiles }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-config
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+data:
+{{- if $fromFiles }}
+{{- /* Verbatim local config supplied via --set-file (see config/README.md).
+       Reading from .Values (not .Files.Get) keeps the content out of packaged
+       charts: the source files are .helmignored, so a distributed .tgz never
+       carries real keys or personal addresses. */}}
+  nano.yml: |
+{{ $fj.config.nanoContent | default "" | indent 4 }}
+  soothe.yml: |
+{{ $fj.config.sootheContent | default "" | indent 4 }}
+{{- else }}
+  nano.yml: |
+    # Rendered from values.yaml (flowjet.nano). ${VAR} placeholders are expanded
+    # by flowjet from container env at load time — keep credentials env-only.
+    providers:
+    {{- range $fj.nano.providers }}
+      - name: {{ .name }}
+        provider_type: {{ .providerType }}
+        api_base_url: {{ .apiBaseUrl | quote }}
+        api_key: {{ .apiKey | quote }}
+        models:
+      {{- range .models }}
+          - {{ . }}
+      {{- end }}
+    {{- end }}
+    router_profiles:
+    {{- range $fj.nano.routerProfiles }}
+      - name: {{ .name }}
+        router:
+      {{- range $k, $v := .router }}
+          {{ $k }}: {{ $v | quote }}
+      {{- end }}
+    {{- end }}
+    active_router_profile: {{ $fj.nano.activeRouterProfile }}
+    embedding_profile:
+      model_role: {{ $fj.nano.embeddingProfile.modelRole | quote }}
+      embedding_dims: {{ $fj.nano.embeddingProfile.dims | int }}
+    # sqlite + sqlite_vec keep this plane dependency-free (no extra PG DBs).
+    persistence:
+      default_backend: sqlite
+    vector_stores:
+      - name: sqlite_vec_dev
+        provider_type: sqlite_vec
+        dsn: null
+        index_type: hnsw
+        url: null
+        api_key: null
+        grpc_port: 50051
+    vector_store_router:
+      default: sqlite_vec_dev:soothe_default
+{{- end }}
+  # Always chart-rendered: points at the in-cluster (or external) MinIO, not
+  # the localhost endpoint from the developer's local workspace-sync.json.
+  workspace-sync.json: |
+    {"endpoint_url": {{ include "flowspace.syncEndpointUrl" . | quote }}, "config_kwargs": {"s3": {"addressing_style": "path"}}}
+---
+{{- if not $fj.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "flowspace.flowjet.secretName" . }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+type: Opaque
+stringData:
+{{- if $fromFiles }}
+  {{- /* All ${VAR} placeholders from the local config files, supplied via
+         flowjet.config.env (populated by the local values file). */}}
+  {{- range $k, $v := $fj.config.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+{{- else }}
+  DASHSCOPE_API_KEY: {{ $fj.provider.apiKey | quote }}
+{{- end }}
+---
+{{- end }}
+{{- if $fj.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $full }}-home
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+spec:
+  accessModes: ["{{ $fj.persistence.accessMode }}"]
+  {{- with $fj.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $fj.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+spec:
+  # Single replica on an RWO PVC — rolling two pods would fight over the volume.
+  replicas: {{ $fj.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "flowspace.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: flowjet
+  template:
+    metadata:
+      labels:
+        {{- include "flowspace.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: flowjet
+    spec:
+      {{- with $fj.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: flowjet
+          image: "{{ $fj.image.repository }}:{{ $fj.image.tag }}"
+          imagePullPolicy: {{ $fj.image.pullPolicy }}
+          {{- with $fj.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $fromFiles }}
+          # Local config files use many ${VAR} placeholders (provider keys/base
+          # URLs, classifier, SMTP, ...). Inject them all from the Secret so
+          # flowjet's soothe_nano loader can expand them at config load time.
+          envFrom:
+            - secretRef:
+                name: {{ include "flowspace.flowjet.secretName" . }}
+          {{- end }}
+          env:
+            - name: FLOWJET_HOST
+              value: "0.0.0.0"
+            - name: FLOWJET_PORT
+              value: {{ $fj.service.port | quote }}
+            - name: FLOWJET_NANO_CONFIG
+              value: /flowjet/config/nano.yml
+            - name: FLOWJET_SERVER_BACKEND
+              value: soothe
+            - name: FLOWJET_READY_TIMEOUT
+              value: "30"
+            {{- if not $fromFiles }}
+            - name: DASHSCOPE_BASE_URL
+              value: {{ $fj.provider.baseUrl | quote }}
+            - name: DASHSCOPE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "flowspace.flowjet.secretName" . }}
+                  key: DASHSCOPE_API_KEY
+            {{- end }}
+            {{- if $fj.apiKey }}
+            - name: FLOWJET_API_KEY
+              value: {{ $fj.apiKey | quote }}
+            {{- end }}
+            # ---- shared S3 workspace tree (the flowspace <-> flowjet bridge) ----
+            - name: FLOWJET_WORKSPACE_SYNC_SOURCE
+              value: {{ printf "s3://%s/workspaces" (include "flowspace.syncBucket" .) | quote }}
+            - name: FLOWJET_WORKSPACE_SYNC_CONFIG
+              value: /flowjet/config/workspace-sync.json
+            - name: FLOWJET_WORKSPACE_WATCHED_SUBDIRS
+              value: "input,working,output,deliverables,materials"
+            # s3fs/aiobotocore standard vars — sourced from the SAME secret and
+            # SAME bucket the flowspace server uses, so both sides agree.
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "flowspace.secretName" . }}
+                  key: s3AccessKey
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "flowspace.secretName" . }}
+                  key: s3SecretKey
+            {{- with $fj.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: acp
+              containerPort: {{ $fj.service.port }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: acp
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: acp
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - name: home
+              mountPath: {{ $fj.persistence.mountPath }}
+            - name: config
+              mountPath: /flowjet/config/nano.yml
+              subPath: nano.yml
+              readOnly: true
+            {{- if $fromFiles }}
+            - name: config
+              mountPath: /flowjet/config/soothe.yml
+              subPath: soothe.yml
+              readOnly: true
+            {{- end }}
+            - name: config
+              mountPath: /flowjet/config/workspace-sync.json
+              subPath: workspace-sync.json
+              readOnly: true
+          {{- with $fj.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: home
+          {{- if $fj.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $full }}-home
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: config
+          configMap:
+            name: {{ $full }}-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "flowspace.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+  ports:
+    - name: acp
+      port: {{ $fj.service.port }}
+      targetPort: acp
+      protocol: TCP
+{{- end }}

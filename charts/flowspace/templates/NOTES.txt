@@ -28,5 +28,23 @@ WARNING: the bundled PostgreSQL and MinIO use development credentials.
 Override postgresql.auth.* / minio.auth.* (or use existingSecret / external
 services) before deploying to production.
 
-Agent sessions require an ACP agent (flowjet). Set config.acpAgentUrl to its
-WebSocket endpoint (default: {{ .Values.config.acpAgentUrl }}).
+{{- if .Values.flowjet.enabled }}
+
+Bundled flowjet (ACP execution plane) is enabled. flowspace is wired to it at
+  {{ include "flowspace.acpAgentUrl" . }}
+and both share the S3 workspace tree (bucket {{ include "flowspace.syncBucket" . }}).
+{{- if .Values.flowjet.config.fromFiles }}
+flowjet uses your local config content (fromFiles=true), supplied via
+flowjet.config.nanoContent / sootheContent (e.g. --set-file). The LLM keys come
+from flowjet.config.env (injected via the flowjet Secret). Keep the source
+values file out of git AND out of packaged charts.
+{{- else }}
+Set flowjet.provider.apiKey (or flowjet.existingSecret) so the agent can reach
+its LLM provider; without it, agent turns will fail to produce responses.
+{{- end }}
+{{- else }}
+
+Agent sessions require an ACP agent (flowjet). flowjet.enabled=false, so point
+config.acpAgentUrl at your external agent's WebSocket endpoint (current:
+{{ .Values.config.acpAgentUrl }}).
+{{- end }}

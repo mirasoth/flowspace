@@ -84,17 +84,17 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if $p.enabled }}
-      volumeClaimTemplates:
-        - metadata:
-            name: data
-          spec:
-            accessModes: ["{{ $p.accessMode }}"]
-            {{- with $p.storageClass }}
-            storageClassName: {{ . | quote }}
-            {{- end }}
-            resources:
-              requests:
-                storage: {{ $p.size }}
-      {{- end }}
+  {{- if $p.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["{{ $p.accessMode }}"]
+        {{- with $p.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $p.size }}
+  {{- end }}
 {{- end }}
