@@ -1,0 +1,77 @@
+# flowspace web — reference implementation
+
+This directory is a **show-case reference client**, not the product and not the
+API contract. The stable, general-purpose surface is the versioned `/v1` REST
+API defined in [`server/openapi/flowspace.yaml`](../server/openapi/flowspace.yaml)
+and documented in [`server/docs/api-contract.md`](../server/docs/api-contract.md).
+The server does not embed, serve, or depend on anything here; you can delete or
+replace this directory without changing the backend.
+
+## What it is
+
+- A build-less, dependency-free static SPA (plain HTML / JS / CSS).
+- A **partial** consumer of `/v1`: workspaces, files, sessions, tasks, memory
+  search. It deliberately does not implement every endpoint or every error
+  state. New API capabilities are not gated on this UI.
+- One more client among many — see also the generated Go client in
+  [`server/pkg/client`](../server/pkg/client) and the
+  [`server/examples`](../server/examples) snippets.
+
+## Layout and URL contract
+
+```
+web/
+├── index.html          # page root
+├── config.js           # optional API base override (see below)
+└── assets/             # app.js, style.css, favicon/, logos/
+```
+
+`index.html` references assets with root-absolute `/assets/...` URLs, so the
+**whole `web/` directory must be the static server's document root** (serving it
+from a sub-path will 404 the assets).
+
+## Point it at any backend
+
+Edit [`config.js`](config.js):
+
+```js
+window.FLOWSPACE_API_BASE = 'http://127.0.0.1:8620/v1';
+```
+
+Resolution order is `window.FLOWSPACE_API_BASE` → `<body data-api-base>` →
+`/v1`. Use an absolute URL (including the `/v1` suffix) when:
+
+- the UI is served from a different origin than the API, or
+- the API is mounted under `FLOWSPACE_BASE_PATH`, e.g.
+  `https://example.com/v1/flowspace/v1`.
+
+For cross-origin use, list the page's origin on the server:
+
+```bash
+export FLOWSPACE_CORS_ALLOWED_ORIGINS='http://127.0.0.1:8080'
+# Helm: --set config.corsAllowedOrigins=http://127.0.0.1:8080
+```
+
+CORS is off by default and only ever applies to `/v1`; the allowlist is exact
+(no wildcards). Non-browser clients do not need CORS at all.
+
+## Local preview
+
+No npm, bundler, or CDN is involved:
+
+```bash
+python3 -m http.server 8080 --directory web
+# open http://127.0.0.1:8080/
+```
+
+Start the server separately (see the [main README](../README.md)) and set
+`config.js` to its `/v1` root. If you serve the UI from the same origin as the
+API (e.g. behind a reverse proxy that also serves `/assets/`), leaving
+`FLOWSPACE_API_BASE` empty works unchanged.
+
+## Identity
+
+The server resolves the owner from the `X-Owner` header, falling back to
+`FLOWSPACE_OWNER`. This UI sends no authentication headers; for multi-tenant
+deployments put a gateway in front that injects a verified `X-Owner`. See the
+[API contract](../server/docs/api-contract.md#identity) for details.

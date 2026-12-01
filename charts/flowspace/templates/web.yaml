@@ -1,0 +1,114 @@
+{{/* web — flowspace reference UI (build-less static SPA served by nginx).
+
+     The web/ directory at the repository root is a dependency-free SPA that
+     talks to the flowspace /v1 API. This template deploys it as a separate
+     component with its own Deployment + Service, so it can be enabled or
+     disabled independently of the API server.
+
+     The UI resolves its API base through (in order):
+       1. window.FLOWSPACE_API_BASE (config.js)
+       2. <body data-api-base> attribute
+       3. '/v1' (same-origin fallback)
+     When served from the same origin as the API (e.g. via a shared Ingress),
+     the default '/v1' works with zero configuration. For cross-origin setups,
+     set web.config.apiBase and add the UI origin to config.corsAllowedOrigins.
+*/}}
+{{- if .Values.web.enabled }}
+{{- $w := .Values.web }}
+{{- $full := include "flowspace.web.fullname" . }}
+{{- $labels := include "flowspace.labels" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ $w.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "flowspace.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      {{- with $w.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "flowspace.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+        {{- with $w.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "flowspace.serviceAccountName" . }}
+      {{- with $w.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          {{- with $w.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ $w.image.repository }}:{{ $w.image.tag }}"
+          imagePullPolicy: {{ $w.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          {{- with $w.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $w.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $w.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with $w.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  type: {{ $w.service.type }}
+  ports:
+    - port: {{ $w.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "flowspace.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+{{- end }}

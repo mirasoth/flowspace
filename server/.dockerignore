@@ -1,0 +1,5 @@
+# Build context is the server/ directory (see .github/workflows/release.yml).
+bin/
+.soothe/
+*.md
+charts/

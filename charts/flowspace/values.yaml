@@ -1,0 +1,390 @@
+# Default values for flowspace.
+# Deploys:
+#   - PostgreSQL with pgvector
+#   - MinIO (S3-compatible object storage) + a one-shot bucket-create job
+#   - the flowspace server (built from server/Dockerfile in the server/ context)
+#
+# NOTE: the bundled PostgreSQL and MinIO use development credentials. Do NOT
+# use them in production — override passwords/keys via a values file or
+# --set, or point flowspace at external managed services (see below).
+
+# ---- global / flowspace server ------------------------------------------------
+replicaCount: 1
+
+image:
+  repository: flowspace-server
+  # tag defaults to .Chart.AppVersion when empty
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+# The runtime image creates a "nonroot" user (uid/gid 1000).
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 8620
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: flowspace.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# flowspace server configuration (mapped to FLOWSPACE_* env vars).
+# See README.md "Configuration" for the full list.
+config:
+  listen: ":8620"
+  owner: "local"
+  # Optional API mount prefix for reverse-proxy deployments. The web/ reference
+  # client follows it through its configurable API base.
+  basePath: ""
+  # Comma-separated browser origins allowed to call /v1 (empty = CORS disabled).
+  corsAllowedOrigins: ""
+  maxUploadBytes: 536870912
+  turnLimit: 64
+  taskWorkers: 4
+  taskScanInterval: "5s"
+  s3BucketLookup: "path"
+  s3TLSEnabled: false
+  s3Region: ""
+  acpQueryTimeout: "30m"
+  # ACP agent (flowjet) WebSocket endpoint. Required for agent sessions. When
+  # the bundled flowjet is enabled (flowjet.enabled=true) the chart wires this
+  # automatically to the in-cluster flowjet Service and this value is ignored;
+  # set it explicitly only when flowjet.enabled=false (external ACP agent).
+  acpAgentUrl: "ws://flowjet:8618/acp"
+  # Optional OpenAI-compatible embeddings for vector memory (empty disables it).
+  embedding:
+    url: ""
+    apiKey: ""
+    model: ""
+    dims: 0
+
+# Extra FLOWSPACE_* env vars (name/value pairs) for anything not exposed above.
+extraEnv: []
+# - name: FLOWSPACE_S3_BUCKET_LOOKUP
+#   value: dns
+
+# ---- bundled dependencies ----------------------------------------------------
+# Toggle the in-cluster PostgreSQL / MinIO. Disable and set the matching
+# connection fields below to use external managed services instead.
+
+postgresql:
+  enabled: true
+  image:
+    repository: pgvector/pgvector
+    tag: pg16
+    pullPolicy: IfNotPresent
+  # Dev defaults — override for production.
+  auth:
+    username: flowspace
+    password: flowspace
+    database: flowspace
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /var/lib/postgresql/data
+    # PGDATA is set to <mountPath>/pgdata so initdb uses a clean subdir on the
+    # PVC (avoids "directory not empty" from lost+found on new volumes).
+  resources: {}
+  service:
+    port: 5432
+
+minio:
+  enabled: true
+  image:
+    repository: minio/minio
+    tag: latest
+    pullPolicy: IfNotPresent
+  # Dev defaults — override for production.
+  auth:
+    rootUser: minioadmin
+    rootPassword: minioadmin
+  bucket: flowspace
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /data
+  resources: {}
+  service:
+    apiPort: 9000
+    consolePort: 9001
+  # Bucket creation. Rendered as
+  # an init container on the server pod so the bucket exists BEFORE the server's
+  # startup objectstore.BucketExists check (otherwise the server exits fatally).
+  # Only applies when minio.enabled=true. Set false if the bucket is
+  # pre-provisioned by other means.
+  createBucket:
+    enabled: true
+    image:
+      repository: minio/mc
+      tag: latest
+      pullPolicy: IfNotPresent
+
+# ---- flowjet (ACP execution plane) --------------------------------------------
+# flowspace drives agent sessions over ACP (WebSocket /acp) against a flowjet
+# server. This deploys flowjet in-cluster and bridges the two through the SHARED
+# S3 workspace tree, mirroring miracloud agentspace's `flowjet-agentspace` plane:
+#   flowspace writes  <bucket>/workspaces/<wsId>/...  to MinIO
+#   flowjet syncs     s3://<bucket>/workspaces        via FLOWJET_WORKSPACE_SYNC_SOURCE
+# so agent file edits land back in flowspace's object store. Both sides use the
+# SAME bucket and the SAME credentials (flowjet's AWS_* come from the flowspace
+# secret), which is the single source of truth for the bridge.
+#
+# Set flowjet.enabled=false to point flowspace at an external ACP agent instead
+# (config.acpAgentUrl is then used verbatim).
+flowjet:
+  enabled: true
+  # Config source. fromFiles=true mounts your real local agent config verbatim
+  # instead of the simplified values-rendered nano.yml below. That preserves the
+  # full local config (all providers, router profiles, classifier,
+  # observability, soothe.yml host rules). Supply the file CONTENTS via
+  # nanoContent / sootheContent using `helm --set-file` (see scripts/gen-local-values.py
+  # and config/README.md) — never commit them here. The source files are excluded
+  # from packaged charts by .helmignore, so real keys / personal addresses never
+  # ship in a .tgz. Also populate config.env with every ${VAR} placeholder the
+  # files reference; the chart injects them into the flowjet pod as a Secret
+  # via envFrom (flowjet expands ${VAR} at load time).
+  config:
+    fromFiles: false
+    # Verbatim file contents (multi-line strings), injected with --set-file.
+    # Leave empty unless fromFiles=true; see values.local.yaml (gitignored).
+    nanoContent: ""
+    sootheContent: ""
+    env: {}
+  image:
+    repository: registry.cn-hangzhou.aliyuncs.com/lacogito/flowjet-server
+    tag: "2.3.11"
+    pullPolicy: IfNotPresent
+  # Single replica + RWO PVC: session/workspace state is node-local. Rolling two
+  # pods would fight over the volume, hence the Recreate strategy.
+  replicas: 1
+  service:
+    port: 8618
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /flowjet
+  resources: {}
+  # The flowjet image declares `USER flowjet` (a NAME, not numeric), so
+  # runAsNonRoot needs an explicit numeric uid or kubelet refuses the pod
+  # ("cannot verify user is non-root"). 997 is the image's flowjet system user
+  # (uid=gid=997); fsGroup 997 makes a fresh (root-owned) PVC group-writable.
+  # Override these together if you swap flowjet.image for one with a different
+  # uid/gid.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 997
+    runAsGroup: 997
+    fsGroup: 997
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  # LLM provider. Secrets are env-only: nano.yml holds ${DASHSCOPE_API_KEY} and
+  # flowjet expands it at load time, so the ConfigMap never carries credentials.
+  provider:
+    apiKey: ""
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # Optional Bearer auth on flowjet's /v1 endpoints (empty = no auth).
+  apiKey: ""
+  # Pre-created Secret holding the key DASHSCOPE_API_KEY. When set, the chart
+  # does not render the flowjet secret. The S3 credentials still come from the
+  # flowspace secret (see flowspace.secretName), not from this one.
+  existingSecret: ""
+  # Extra env vars for the flowjet container.
+  extraEnv: []
+  # nano.yml rendered into a ConfigMap from values (never a raw file mount) so
+  # provider/router/agent config stays in one source. sqlite + sqlite_vec keep
+  # this plane dependency-free — no extra PostgreSQL databases to provision.
+  nano:
+    providers:
+      - name: dashscope
+        providerType: openai
+        apiBaseUrl: "${DASHSCOPE_BASE_URL}"
+        apiKey: "${DASHSCOPE_API_KEY}"
+        models:
+          - glm-5.2
+          - qwen3.7-plus
+          - qwen3.6-flash
+          - text-embedding-v4
+    routerProfiles:
+      - name: production
+        router:
+          default: "dashscope:glm-5.2"
+          fast: "dashscope:qwen3.6-flash"
+          think: "dashscope:glm-5.2"
+          image: "dashscope:qwen3.7-plus"
+    activeRouterProfile: production
+    embeddingProfile:
+      modelRole: dashscope:text-embedding-v4
+      dims: 1536
+    # os_sandbox tool isolation (RFC-CORE-012). When enabled, agent tool
+    # execution is confined to an OS-level sandbox (Seatbelt on macOS,
+    # bwrap+seccomp on Linux). The network policy controls outbound egress:
+    #   public: true        → public internet allowed
+    #   loopback: false     → 127/8 and ::1 denied
+    #   localNetwork: false → private/link-local ranges denied
+    # On Linux bwrap the explicit network policy is NOT enforceable (bwrap's
+    # netns is loopback-only); the `network` block must be omitted there.
+    # When fromFiles=true the verbatim local config carries its own sandbox
+    # section and this block is ignored.
+    sandbox:
+      enabled: false
+      backend:
+        type: os_sandbox
+        os_sandbox:
+          linux_tier: auto
+          allow_degraded: true
+          network:
+            loopback: false
+            local_network: false
+            public: true
+
+  # Sub-directories flowjet mirrors back into the shared S3 workspace tree
+  # (FLOWJET_WORKSPACE_WATCHED_SUBDIRS). "deliverables" MUST be in this set so
+  # final outputs the agent writes there are visible through flowspace's file
+  # API. WorkspaceManager pre-creates these on workspace open. Keep in sync
+  # with flowjet.agent.rules below (which tells the agent WHERE to write).
+  watchedSubdirs: "input,working,output,deliverables,materials"
+
+  # Deployment agent identity + host rules — the config-driven customization
+  # learned from miracloud agentspace's flowjet-agentspace plane. Rendered into
+  # the ConfigMap (default, values-rendered mode only):
+  #   nano.yml   agent.name + agent.rules  → <HOST_RULES> block on every
+  #              system-prompt tier (constrains agent behavior / deliverables)
+  #   soothe.yml agent.assistant_identity  → replaces the default FlowJet
+  #              persona ("explicit persona in user's config wins")
+  # Ownership matters: agent.name/rules are nano-owned, assistant_identity is
+  # host-owned (soothe.yml). from_split_yaml_files rejects them if misplaced.
+  # When config.fromFiles=true the verbatim local files are used instead and
+  # this block is ignored (your local config already carries these keys).
+  agent:
+    name: "Flowspace Agent"
+    rules:
+      - 'The workspace contains a special folder "deliverables" for valuable final outputs the user cares about (final reports, papers, surveys, exported results).'
+      - 'When you finish such a final output, save it as a file directly under "deliverables/" (for example "deliverables/final_report.md").'
+      - 'Never place temporary or intermediate artifacts under "deliverables/" — keep them under "working/" or elsewhere under "output/".'
+    identity:
+      # Empty creator = no "invented by ..." byline in the identity block.
+      creator: "Flowspace"
+      roleDescription: "an autonomous agent in Flowspace"
+      vendorDenylist:
+        - FlowJet
+        - Soothe
+        - soothe-nano
+        - Claude
+        - ChatGPT
+        - Gemini
+        - Anthropic
+        - OpenAI
+        - Google
+
+# ---- web (reference UI) --------------------------------------------------------
+# The web/ directory at the repository root is a build-less static SPA that
+# consumes the /v1 API. This deploys it as a separate nginx-served component.
+# Build the image first:
+#   docker build -t flowspace-web:local -f web/Dockerfile .
+# When served from the same origin as the API (shared Ingress), the UI's
+# default API base ('/v1') works with zero configuration. For cross-origin
+# deployments, set web.config.apiBase and add the UI origin to
+# config.corsAllowedOrigins.
+web:
+  enabled: false
+  image:
+    repository: flowspace-web
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 80
+  # The nginx image runs as root by default (port 80). Override with a
+  # non-root image if your cluster enforces Pod Security Standards.
+  podSecurityContext: {}
+  securityContext: {}
+  podAnnotations: {}
+  podLabels: {}
+  livenessProbe:
+    httpGet:
+      path: /
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 15
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http
+    initialDelaySeconds: 3
+    periodSeconds: 10
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---- external services (used when a bundled dep is disabled) -----------------
+# When postgresql.enabled=false, build the DSN from these values.
+externalDatabase:
+  dsn: ""          # full DSN; when set, overrides host/port/user/password/database
+  host: ""
+  port: 5432
+  user: ""
+  password: ""
+  database: ""
+  sslmode: disable
+
+# When minio.enabled=false, flowspace connects to this S3 endpoint.
+externalS3:
+  endpoint: ""     # host:port, e.g. s3.example.com:443
+  accessKey: ""
+  secretKey: ""
+  bucket: flowspace
+  region: ""
+  tlsEnabled: true
+  bucketLookup: "auto"
+
+# Existing secret holding FLOWSPACE_DSN / FLOWSPACE_S3_* keys. When set, the
+# chart does not generate a secret and the server loads all values from it.
+existingSecret: ""

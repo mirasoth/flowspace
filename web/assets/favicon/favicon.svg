@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512" role="img" aria-label="Flowspace logo">
+  <title>Flowspace</title>
+  <defs>
+    <!-- 上层色带（Agent 流）：蓝 → 青 → 靛 -->
+    <linearGradient id="gA" gradientUnits="userSpaceOnUse" x1="30" y1="226" x2="200" y2="30">
+      <stop offset="0" stop-color="#4C86FF"/>
+      <stop offset="0.5" stop-color="#4FC8FF"/>
+      <stop offset="1" stop-color="#5A5FEA"/>
+    </linearGradient>
+    <!-- 下层色带（Workspace 空间）：紫 → 靛 -->
+    <linearGradient id="gB" gradientUnits="userSpaceOnUse" x1="226" y1="40" x2="60" y2="230">
+      <stop offset="0" stop-color="#C871F8"/>
+      <stop offset="0.55" stop-color="#9A66F0"/>
+      <stop offset="1" stop-color="#6A62EE"/>
+    </linearGradient>
+    <!-- 中心 Agent 光球 -->
+    <linearGradient id="gO" gradientUnits="userSpaceOnUse" x1="108" y1="104" x2="152" y2="156">
+      <stop offset="0" stop-color="#5FD6FF"/>
+      <stop offset="0.5" stop-color="#7A6CF6"/>
+      <stop offset="1" stop-color="#C871F8"/>
+    </linearGradient>
+    <!-- 两条平行分割缝（宽 7）：色带首尾衔接但不完全重叠 -->
+    <clipPath id="clipA"><polygon points="203.9,-1.6 154.9,94.4 94.9,158.4 45.9,254.4 0,256 0,0"/></clipPath>
+    <clipPath id="clipB"><polygon points="210.1,1.6 256,0 256,256 52.1,257.6 101.1,161.6 161.1,97.6"/></clipPath>
+  </defs>
+
+  <!-- Workspace：紫色色带 -->
+  <g clip-path="url(#clipB)">
+    <rect x="52" y="52" width="152" height="152" rx="56" fill="none" stroke="url(#gB)" stroke-width="44"/>
+    <rect x="70" y="70" width="116" height="116" rx="38" fill="none" stroke="#3A2BA8" stroke-opacity="0.22" stroke-width="8"/>
+  </g>
+
+  <!-- Agent：蓝色色带 -->
+  <g clip-path="url(#clipA)">
+    <rect x="52" y="52" width="152" height="152" rx="56" fill="none" stroke="url(#gA)" stroke-width="44"/>
+    <rect x="70" y="70" width="116" height="116" rx="38" fill="none" stroke="#3A2BA8" stroke-opacity="0.22" stroke-width="8"/>
+  </g>
+
+  <!-- 中心 Agent 光球：Soothe 圆环的缩影，栖居在 Workspace 之中 -->
+  <circle cx="128" cy="128" r="25" fill="url(#gO)"/>
+  <path d="M112 118a19 19 0 0 1 20-12" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-width="4" stroke-linecap="round"/>
+</svg>

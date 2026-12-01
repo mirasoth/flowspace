@@ -1,0 +1,22 @@
+# golangci-lint v2 configuration.
+# Docs: https://golangci-lint.run/usage/configuration/
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        # Unchecked fmt printing is idiomatic for CLI/stdout progress output;
+        # write failures there are not actionable. The SSE writer path
+        # (internal/server) checks its errors explicitly and is unaffected.
+        - fmt.Print
+        - fmt.Printf
+        - fmt.Println
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+
+issues:
+  # 0 = unlimited. The default (3) silently hides real findings once one
+  # message text repeats, which masked dozens of errcheck hits.
+  max-same-issues: 0

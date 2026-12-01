@@ -1,0 +1,1042 @@
+openapi: 3.0.3
+info:
+  title: flowspace API
+  version: 0.1.0
+  description: |
+    flowspace: isolated cloud workspaces for agent execution.
+
+    A workspace is the isolation unit: its files live in S3-backed object
+    storage (content root `workspaces/<workspaceId>/`) and agent sessions
+    execute inside it via an ACP agent (flowjet). Agent file changes are
+    checkpointed back to the same content tree, so files written through
+    the API and files written by agents are one tree.
+
+    Authentication is owner-based: every request carries an owner
+    identifier resolved by the flowspace owner resolver. The owner is
+    determined from the `X-Owner` request header, falling back to the
+    `FLOWSPACE_OWNER` environment variable (defaulting to `local` when
+    neither is set). The resolved `ownerId` is the tenant that every
+    owner-scoped resource partitions by.
+
+    Semantics:
+    - Sessions within a workspace share the workspace file tree.
+    - Files uploaded through the API while a session is running become
+      visible to the agent at the next session open (not in-run).
+    - Concurrent sessions on the same workspace are last-writer-wins on
+      conflicting files; prefer one active session per workspace.
+    - Workspace IDs are generated single-segment ids (`ws_<ULID>`); they
+      double as the ACP cwd that keys engine-side sync and sandbox isolation.
+
+    Contract boundaries:
+    - `/v1` is the only versioned API surface. `/healthz` is an unauthenticated
+      operational liveness probe and is NOT part of this contract.
+    - The API is client-agnostic: no browser-only assumption, no session cookie,
+      no required `Origin`. CORS is disabled by default and, when enabled via
+      `FLOWSPACE_CORS_ALLOWED_ORIGINS`, admits only explicitly listed origins
+      on `/v1`.
+    - `FLOWSPACE_BASE_PATH` may mount the API under a deployment-specific
+      prefix; every path below is relative to that prefix. Clients should
+      configure one base URL instead of assuming `/v1` at the root.
+    - All errors use the shared `Error` envelope. Any operation may additionally
+      fail with `500` in that envelope; clients MUST tolerate undocumented 5xx
+      responses and MUST NOT branch on the human-readable `message`.
+    - Session and task event streams are `text/event-stream` (SSE); consume them
+      with a stream-capable client (for example `EventSource` or a plain HTTP
+      reader). The generated Go client does not model SSE subscriptions.
+
+servers:
+  - url: /
+    description: |
+      API root when FLOWSPACE_BASE_PATH is empty. With a deployment prefix,
+      replace this with the prefix that ends immediately before `/v1`.
+
+paths:
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Identity of the authenticated principal
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Identity"
+
+  /v1/workspaces:
+    post:
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: |
+        Without `id`, the server generates the workspace id (`ws_<ULID>`).
+        With `id`, the caller chooses the id (must satisfy the workspace id
+        whitelist; used by host applications to reuse their own ids). The
+        create is idempotent per owner: if a workspace with the same id
+        already exists and is owned by the caller, it is returned unchanged
+        with 200. An id owned by another principal yields 404 (existence is
+        not leaked).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceCreate"
+      responses:
+        "200":
+          description: "OK (idempotent hit: the workspace already existed)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    get:
+      operationId: listWorkspaces
+      summary: List workspaces owned by the caller
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceList"
+
+  /v1/workspaces/{workspaceId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: getWorkspace
+      summary: Get a workspace
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    patch:
+      operationId: updateWorkspace
+      summary: Rename a workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    delete:
+      operationId: deleteWorkspace
+      summary: |
+        Delete a workspace. Cancels active sessions and purges the workspace
+        content and engine-sync prefixes from object storage. Irreversible.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/files:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: listFiles
+      summary: List files / stat a path in the workspace content tree
+      description: |
+        Without `recursive`, lists one directory level (virtual directories
+        derive from key prefixes). With `recursive`, walks the subtree.
+        A path pointing at a single file returns that file's entry.
+      parameters:
+        - $ref: "#/components/parameters/FilePathOptional"
+        - $ref: "#/components/parameters/Recursive"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileEntryList"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    delete:
+      operationId: deleteFiles
+      summary: Delete a file, or a directory when `recursive=true`
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+        - $ref: "#/components/parameters/Recursive"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/files/content:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: downloadFile
+      summary: Download a file
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: File bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    put:
+      operationId: uploadFile
+      summary: |
+        Upload (create or overwrite) a file at `path`. Parent directories are
+        implicit. The raw request body is the file content.
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileEntry"
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+
+  /v1/workspaces/{workspaceId}/files/move:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: moveFile
+      summary: Move or rename a file or directory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileMove"
+      responses:
+        "204":
+          description: Moved
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/files/mkdir:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: mkdir
+      summary: Create a directory (writes a zero-byte directory marker)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileMkdir"
+      responses:
+        "204":
+          description: Created
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+
+  /v1/workspaces/{workspaceId}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: createSession
+      summary: |
+        Create an agent session in the workspace. The ACP agent session is
+        established lazily on the first prompt.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+    get:
+      operationId: listSessions
+      summary: List sessions in the workspace
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionList"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSession
+      summary: Get a session
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    delete:
+      operationId: deleteSession
+      summary: |
+        Delete a session. Cancels any in-flight turn first. The persisted
+        transcript is removed; workspace files are untouched.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}/prompt:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      operationId: promptSession
+      summary: Send a prompt; runs one agent turn asynchronously
+      description: |
+        202: the turn is running. Stream `GET .../events` for live deltas and
+        the terminal `complete` / `error` event. 409 if a turn is already
+        in flight on this session. 429 if the service-wide concurrent turn
+        limit is reached (retry).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionPrompt"
+      responses:
+        "202":
+          description: Turn accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TurnAccepted"
+        "409":
+          $ref: "#/components/responses/ErrConflict"
+        "429":
+          $ref: "#/components/responses/ErrTooManyRequests"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}/events:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSessionEvents
+      summary: SSE stream of session turn events
+      description: |
+        Emits `delta`, `thinking_step`, `status` while a turn runs, then a
+        terminal `complete` or `error` event. After a completed turn, the
+        first connection replays the last reply once.
+      responses:
+        "200":
+          description: SSE event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      operationId: cancelSession
+      summary: Cancel the in-flight turn on a session
+      responses:
+        "204":
+          description: Cancel requested
+        "409":
+          $ref: "#/components/responses/ErrConflict"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}/reset:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      operationId: resetSession
+      summary: |
+        Reset a session: the next prompt starts a fresh ACP agent session.
+        Workspace files are preserved.
+      responses:
+        "200":
+          description: Reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+
+  /v1/workspaces/{workspaceId}/sessions/{sessionId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: listSessionMessages
+      summary: Persisted transcript of the session (prompts, replies, errors)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionMessageList"
+
+  /v1/workspaces/{workspaceId}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: createTask
+      summary: Queue a one-shot agent task (runs in a fresh agent session)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreate"
+      responses:
+        "201":
+          description: Created (queued)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    get:
+      operationId: listTasks
+      summary: List tasks in the workspace
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskList"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/tasks/{taskId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: getTask
+      summary: Get a task
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+    delete:
+      operationId: deleteTask
+      summary: Cancel (if running) and delete a task
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/tasks/{taskId}/events:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: getTaskEvents
+      summary: SSE stream of task execution events
+      description: |
+        Event vocabulary: `status`, `delta`, `thinking_step`, `complete`,
+        `error`, and `event` — raw agent protocol updates (tool calls and
+        their content) passed through verbatim as JSON for observability.
+      responses:
+        "200":
+          description: SSE event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+
+  /v1/workspaces/{workspaceId}/memory/search:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: searchMemory
+      summary: |
+        Semantic search over the workspace session memory (pgvector).
+        Requires an embedding provider to be configured on the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemorySearchRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemorySearchResponse"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
+        "503":
+          $ref: "#/components/responses/ErrServiceUnavailable"
+
+components:
+  securitySchemes:
+    OwnerHeader:
+      type: apiKey
+      in: header
+      name: X-Owner
+      description: |
+        Optional owner selector, NOT a credential. The server resolves the
+        owner from the `X-Owner` request header, falling back to the
+        `FLOWSPACE_OWNER` environment variable (default `local`). The resolved
+        owner is the tenant that every owner-scoped resource partitions by.
+        The server performs no cryptographic verification and never rejects a
+        request for missing credentials, so no operation declares this scheme
+        as a security requirement. For multi-tenant isolation, deploy a
+        gateway that authenticates the caller and injects a verified
+        `X-Owner` (stripping any client-supplied value).
+
+  parameters:
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/WorkspaceId"
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/SessionId"
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Task id
+    FilePath:
+      name: path
+      in: query
+      required: true
+      schema:
+        type: string
+      description: |
+        Workspace-relative path. Absolute paths and `..` traversal are rejected.
+    FilePathOptional:
+      name: path
+      in: query
+      required: false
+      schema:
+        type: string
+        default: ""
+      description: |
+        Workspace-relative path. `""` (omitted) is the workspace root.
+        Absolute paths and `..` traversal are rejected.
+    Recursive:
+      name: recursive
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: |
+        Page size. Values above the maximum are clamped (not rejected) to keep
+        responses bounded; values below 1 fall back to the default.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: |
+        Zero-based offset, clamped to the documented maximum. Offset paging is
+        the v1 mechanism; it is positional, so concurrent writes may shift
+        results. Clients should treat the returned `total` as informational.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000000
+        default: 0
+
+  responses:
+    ErrBadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ErrNotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ErrConflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ErrTooManyRequests:
+      description: Too many concurrent agent turns service-wide (retryable)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ErrServiceUnavailable:
+      description: |
+        A required backend capability is unavailable or not configured
+        (for example vector memory without an embedding provider).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ErrInternal:
+      description: |
+        Unexpected server failure. Returned in the standard Error envelope
+        with a generic message; internal detail is never exposed to clients.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    WorkspaceId:
+      type: string
+      pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+    SessionId:
+      type: string
+
+    Identity:
+      type: object
+      required: [ownerId, kind]
+      properties:
+        ownerId:
+          type: string
+          description: |
+            Effective owner resolved by the flowspace owner resolver:
+            the `X-Owner` header value, or `FLOWSPACE_OWNER` env var,
+            defaulting to `local` when neither is set.
+        kind:
+          type: string
+          enum: [user, service]
+
+    Workspace:
+      type: object
+      required: [id, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/WorkspaceId"
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    WorkspaceCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        id:
+          $ref: "#/components/schemas/WorkspaceId"
+          description: |
+            Optional caller-chosen workspace id (idempotent ensure). Must
+            satisfy the workspace id whitelist — it doubles as the ACP cwd
+            and the S3 content prefix, so the pattern is strict.
+
+    WorkspaceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    WorkspaceList:
+      type: object
+      required: [workspaces, total]
+      properties:
+        workspaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/Workspace"
+        total:
+          type: integer
+
+    FileEntry:
+      type: object
+      required: [path, type]
+      properties:
+        path:
+          type: string
+        type:
+          type: string
+          enum: [file, directory]
+        size:
+          type: integer
+          format: int64
+        lastModified:
+          type: string
+          format: date-time
+
+    FileEntryList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileEntry"
+
+    FileMove:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+
+    FileMkdir:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+
+    Session:
+      type: object
+      required: [id, workspaceId, name, status, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionId"
+        workspaceId:
+          $ref: "#/components/schemas/WorkspaceId"
+        name:
+          type: string
+        status:
+          type: string
+          enum: [idle, running, failed]
+        agentSessionId:
+          type: string
+          description: ACP agent session id (empty until the first prompt)
+        resetCount:
+          type: integer
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    SessionCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+
+    SessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+
+    SessionPrompt:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+        images:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [mimeType, data]
+            properties:
+              mimeType:
+                type: string
+              data:
+                type: string
+                description: base64-encoded image bytes
+        hints:
+          $ref: "#/components/schemas/TurnHints"
+
+    TurnHints:
+      type: object
+      description: |
+        Optional structured turn hints. Mapped losslessly onto the ACP
+        prompt request `_meta` (namespace `flowspace`) and, where useful,
+        onto prompt-text routing instructions.
+      properties:
+        intentHint:
+          type: string
+          enum: [agent, text_completion, image_to_text, ocr, embed]
+          description: Routing hint for the turn.
+        preferredSubagent:
+          type: string
+          description: |
+            Requested subagent. `deep_research` prepends a research-report
+            routing prefix to the prompt text (generic ACP agents cannot
+            route subagents themselves).
+        intakeScope:
+          type: string
+        interactionMode:
+          type: string
+          enum: [ask, agent]
+          description: "`ask` = no autonomous agent graph; `agent` = autonomous turn."
+        responseSchema:
+          type: object
+          additionalProperties: true
+          description: JSON schema the reply is expected to satisfy.
+        responseSchemaName:
+          type: string
+        responseSchemaStrict:
+          type: boolean
+
+    Task:
+      type: object
+      required: [id, workspaceId, actionLabel, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        workspaceId:
+          type: string
+        actionLabel:
+          type: string
+          description: The one-shot instruction sent to a fresh agent session.
+        status:
+          type: string
+          enum: [queued, running, completed, failed, aborted]
+        progress:
+          type: integer
+        result:
+          type: string
+          nullable: true
+          description: Final reply text captured from the ephemeral agent session.
+        error:
+          type: string
+          nullable: true
+        hints:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TurnHints"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    TaskCreate:
+      type: object
+      required: [actionLabel]
+      properties:
+        actionLabel:
+          type: string
+          minLength: 1
+        hints:
+          $ref: "#/components/schemas/TurnHints"
+
+    TaskList:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+
+    MemorySearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        sessionId:
+          type: string
+          description: Restrict the search to one session (optional).
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+
+    MemorySearchResult:
+      type: object
+      required: [messageId, sessionId, role, content, score, createdAt]
+      properties:
+        messageId:
+          type: string
+        sessionId:
+          type: string
+        role:
+          type: string
+        content:
+          type: string
+        score:
+          type: number
+          format: float
+          description: Cosine similarity (1 - cosine distance), higher is better.
+        createdAt:
+          type: string
+          format: date-time
+
+    MemorySearchResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemorySearchResult"
+
+    TurnAccepted:
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: boolean
+
+    SessionMessage:
+      type: object
+      required: [id, role, content, createdAt]
+      properties:
+        id:
+          type: string
+        role:
+          type: string
+          enum: [user, assistant, error]
+        content:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: |
+            Turn execution metadata (assistant/error rows only):
+            `started_at`, `completed_at`, `duration_ms`, `status`
+            (`completed` | `failed`), and `error_message` on failures.
+        createdAt:
+          type: string
+          format: date-time
+
+    SessionMessageList:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionMessage"
+
+    Error:
+      type: object
+      required: [message]
+      description: |
+        Uniform envelope for every non-2xx JSON response. `code` is the HTTP
+        status as an integer (historical field, kept for compatibility);
+        `error` is a stable machine-readable code; `request_id` correlates the
+        failure with server logs. Optional fields may be absent — clients MUST
+        NOT require them and MUST NOT branch on the human-readable `message`.
+      properties:
+        code:
+          type: integer
+          description: HTTP status code (legacy numeric form, kept for compatibility).
+        message:
+          type: string
+          description: Human-readable summary; never contains internal error details.
+        error:
+          type: string
+          description: |
+            Stable machine-readable code, e.g. `invalid_argument`, `not_found`,
+            `conflict`, `too_many_requests`, `service_unavailable`, `internal`.
+            Optional for additive compatibility; new values may be added.
+        request_id:
+          type: string
+          description: Opaque identifier echoed in server logs for support correlation.

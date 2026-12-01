@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only repo access is enough; no secrets or services are needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Format, lint & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          # Reads the toolchain line from server/go.mod (go 1.27.1) and enables
+          # module/build caching automatically; the sum file moved with the module.
+          go-version-file: server/go.mod
+          cache: true
+          cache-dependency-path: server/go.sum
+
+      - name: Download modules
+        working-directory: server
+        run: go mod download
+
+      - name: Verify go.mod / go.sum are tidy
+        working-directory: server
+        run: go mod tidy -diff
+
+      # `make lint` is a no-op when golangci-lint is absent, so install the
+      # pinned v2 binary explicitly. The official installer is fast and keeps
+      # CI and local runs on the same version as server/.golangci.yml.
+      - name: Install golangci-lint
+        run: |
+          set -euo pipefail
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
+            | sh -s -- -b "$(go env GOPATH)/bin" v2.14.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          # `make lint` skips when the binary is missing; fail here instead so
+          # a broken install can never make CI pass without actually linting.
+          test -x "$(go env GOPATH)/bin/golangci-lint"
+
+      # Pinned to the version that produced the committed generated code.
+      - name: Install oapi-codegen
+        working-directory: server
+        run: |
+          set -euo pipefail
+          go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.6.0
+          test -x "$(go env GOPATH)/bin/oapi-codegen"
+
+      # Each step calls a Makefile target so CI and `make -C server check` stay identical.
+      - name: Check formatting
+        run: make -C server fmt-check
+
+      - name: Vet
+        run: make -C server vet
+
+      - name: Lint
+        run: make -C server lint
+
+      # Unit tests only — no PostgreSQL / MinIO / agent services are started,
+      # and the integration build tag is never used here.
+      - name: Unit tests
+        run: make -C server test
+
+      # Generated-code drift, frozen-baseline breaking changes, route parity,
+      # error envelope, CORS, healthz and pagination clamping.
+      - name: API contract gates
+        run: make -C server check-api
