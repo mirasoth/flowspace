@@ -1,0 +1,11 @@
+# oapi-codegen configuration
+# Run: oapi-codegen -config oapi-codegen.yaml openapi/flowspace.yaml
+
+package: apigen
+generate:
+  gin-server: true
+  models: true
+  embedded-spec: true
+output: internal/apigen/server.gen.go
+output-options:
+  skip-prune: true

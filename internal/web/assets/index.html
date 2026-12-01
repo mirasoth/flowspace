@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>flowspace</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <h1>flowspace</h1>
+    <span id="owner-badge" class="badge"></span>
+  </header>
+  <main>
+    <aside id="sidebar">
+      <div class="panel">
+        <h2>Workspaces</h2>
+        <button id="new-ws-btn" class="btn btn-primary">+ New Workspace</button>
+        <ul id="ws-list" class="list"></ul>
+      </div>
+    </aside>
+    <section id="content">
+      <div id="ws-detail" class="hidden">
+        <div class="tabs">
+          <button class="tab active" data-tab="sessions">Sessions</button>
+          <button class="tab" data-tab="files">Files</button>
+          <button class="tab" data-tab="tasks">Tasks</button>
+        </div>
+        <div id="tab-sessions" class="tab-panel">
+          <button id="new-session-btn" class="btn">+ New Session</button>
+          <ul id="session-list" class="list"></ul>
+          <div id="chat-box" class="chat hidden">
+            <div id="chat-log" class="chat-log"></div>
+            <div class="chat-input">
+              <input id="prompt-input" type="text" placeholder="Send a message..." />
+              <button id="prompt-send" class="btn btn-primary">Send</button>
+            </div>
+          </div>
+        </div>
+        <div id="tab-files" class="tab-panel hidden">
+          <div class="file-toolbar">
+            <input id="file-path" type="text" placeholder="path/to/file" />
+            <button id="upload-btn" class="btn">Upload</button>
+            <button id="mkdir-btn" class="btn">Mkdir</button>
+            <button id="refresh-files-btn" class="btn">Refresh</button>
+          </div>
+          <ul id="file-list" class="list"></ul>
+        </div>
+        <div id="tab-tasks" class="tab-panel hidden">
+          <div class="task-input">
+            <input id="task-label" type="text" placeholder="Task instruction..." />
+            <button id="create-task-btn" class="btn btn-primary">Create Task</button>
+          </div>
+          <ul id="task-list" class="list"></ul>
+        </div>
+      </div>
+      <div id="empty-state" class="empty-state">
+        <p>Select or create a workspace to get started.</p>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
