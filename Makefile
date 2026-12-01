@@ -1,13 +1,14 @@
 # flowspace — Makefile
 #
-# Go service (flowspace). Orchestration (compose stack, dev ports, env) lives
-# in the repo-root Makefile; this file only builds/tests/lints the service.
+# Builds/tests/lints the Go service. For a local dependency stack (PostgreSQL
+# + MinIO), deploy the Helm chart in charts/flowspace, or point the vars below
+# at services you run yourself.
 
 GO ?= go
 OAPI_CODEGEN ?= $(HOME)/go/bin/oapi-codegen
 
-# Integration-test connection info. Local stack:
-#   docker-compose up -d
+# Integration-test connection info. Bring up deps via the Helm chart
+# (charts/flowspace) or supply your own PostgreSQL/MinIO endpoints.
 PG_DSN ?= postgres://postgres:postgres@127.0.0.1:6543/flowspace?sslmode=disable
 S3_ENDPOINT ?= 127.0.0.1:9100
 S3_ACCESS_KEY ?= mizar

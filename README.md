@@ -49,6 +49,30 @@ export FLOWSPACE_ENABLE_WEB=true
 
 The server listens on `:8620` by default.
 
+### Kubernetes / Helm
+
+For a cluster deployment, use the bundled [Helm chart](charts/flowspace). It deploys
+the flowspace server together with PostgreSQL (pgvector), MinIO, and a
+bucket-creation step, with options to use external managed services instead:
+
+```bash
+# 1. Build and push the server image (see Dockerfile)
+docker build -t <registry>/flowspace-server:0.1.0 .
+docker push <registry>/flowspace-server:0.1.0
+
+# 2. Install the chart
+helm install flowspace ./charts/flowspace \
+  --namespace flowspace --create-namespace \
+  --set image.repository=<registry>/flowspace-server \
+  --set postgresql.auth.password=<strong-password> \
+  --set minio.auth.rootPassword=<strong-password> \
+  --set config.acpAgentUrl=ws://flowjet:8618/acp
+```
+
+See [charts/flowspace/README.md](charts/flowspace/README.md) for ingress,
+external-service, secret, and autoscaling options, plus `helm lint` /
+`helm template` validation.
+
 ## Configuration
 
 All configuration is via environment variables with the `FLOWSPACE_` prefix:

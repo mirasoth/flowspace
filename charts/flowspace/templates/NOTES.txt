@@ -1,0 +1,32 @@
+flowspace has been deployed.
+
+{{- if .Values.ingress.enabled }}
+
+Access the API via Ingress:
+{{- range .Values.ingress.hosts }}
+{{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ .path }}
+{{- end }}
+{{- end }}
+{{- else }}
+
+The server is exposed on port {{ .Values.service.port }} via a {{ .Values.service.type }} Service.
+Port-forward to reach it locally:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "flowspace.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+
+Then: curl http://127.0.0.1:{{ .Values.service.port }}/healthz
+{{- end }}
+
+{{- if .Values.minio.enabled }}
+
+Bundled MinIO is enabled. Console:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "flowspace.minio.fullname" . }} {{ .Values.minio.service.consolePort }}:{{ .Values.minio.service.consolePort }}
+{{- end }}
+
+WARNING: the bundled PostgreSQL and MinIO use development credentials.
+Override postgresql.auth.* / minio.auth.* (or use existingSecret / external
+services) before deploying to production.
+
+Agent sessions require an ACP agent (flowjet). Set config.acpAgentUrl to its
+WebSocket endpoint (default: {{ .Values.config.acpAgentUrl }}).

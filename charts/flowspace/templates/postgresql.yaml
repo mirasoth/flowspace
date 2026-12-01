@@ -1,0 +1,95 @@
+{{- if .Values.postgresql.enabled }}
+{{- $full := include "flowspace.postgresql.fullname" . }}
+{{- $a := .Values.postgresql.auth }}
+{{- $p := .Values.postgresql.persistence }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "flowspace.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgresql
+      port: {{ .Values.postgresql.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+  selector:
+    {{- include "flowspace.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "flowspace.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  serviceName: {{ $full }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "flowspace.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: postgresql
+  template:
+    metadata:
+      labels:
+        {{- include "flowspace.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: postgresql
+    spec:
+      containers:
+        - name: postgresql
+          image: "{{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: {{ $a.username | quote }}
+            - name: POSTGRES_PASSWORD
+              value: {{ $a.password | quote }}
+            - name: POSTGRES_DB
+              value: {{ $a.database | quote }}
+            - name: PGDATA
+              value: {{ printf "%s/pgdata" $p.mountPath | quote }}
+          {{- if $p.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $p.mountPath }}
+          {{- end }}
+          # Readiness check: pg_isready -U <user>.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U {{ $a.username }}"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U {{ $a.username }}"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+          {{- with .Values.postgresql.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- if $p.enabled }}
+      volumeClaimTemplates:
+        - metadata:
+            name: data
+          spec:
+            accessModes: ["{{ $p.accessMode }}"]
+            {{- with $p.storageClass }}
+            storageClassName: {{ . | quote }}
+            {{- end }}
+            resources:
+              requests:
+                storage: {{ $p.size }}
+      {{- end }}
+{{- end }}

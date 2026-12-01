@@ -1,0 +1,181 @@
+# Default values for flowspace.
+# Deploys:
+#   - PostgreSQL with pgvector
+#   - MinIO (S3-compatible object storage) + a one-shot bucket-create job
+#   - the flowspace server (built from the repo-root Dockerfile)
+#
+# NOTE: the bundled PostgreSQL and MinIO use development credentials. Do NOT
+# use them in production — override passwords/keys via a values file or
+# --set, or point flowspace at external managed services (see below).
+
+# ---- global / flowspace server ------------------------------------------------
+replicaCount: 1
+
+image:
+  repository: flowspace-server
+  # tag defaults to .Chart.AppVersion when empty
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+# The runtime image creates a "nonroot" user (uid/gid 1000).
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 8620
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: flowspace.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# flowspace server configuration (mapped to FLOWSPACE_* env vars).
+# See README.md "Configuration" for the full list.
+config:
+  listen: ":8620"
+  owner: "local"
+  basePath: ""
+  enableWeb: false
+  maxUploadBytes: 536870912
+  turnLimit: 64
+  taskWorkers: 4
+  taskScanInterval: "5s"
+  s3BucketLookup: "path"
+  s3TLSEnabled: false
+  s3Region: ""
+  acpQueryTimeout: "30m"
+  # ACP agent (flowjet) WebSocket endpoint. Required for agent sessions.
+  acpAgentUrl: "ws://flowjet:8618/acp"
+  # Optional OpenAI-compatible embeddings for vector memory (empty disables it).
+  embedding:
+    url: ""
+    apiKey: ""
+    model: ""
+    dims: 0
+
+# Extra FLOWSPACE_* env vars (name/value pairs) for anything not exposed above.
+extraEnv: []
+# - name: FLOWSPACE_S3_BUCKET_LOOKUP
+#   value: dns
+
+# ---- bundled dependencies ----------------------------------------------------
+# Toggle the in-cluster PostgreSQL / MinIO. Disable and set the matching
+# connection fields below to use external managed services instead.
+
+postgresql:
+  enabled: true
+  image:
+    repository: pgvector/pgvector
+    tag: pg16
+    pullPolicy: IfNotPresent
+  # Dev defaults — override for production.
+  auth:
+    username: flowspace
+    password: flowspace
+    database: flowspace
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /var/lib/postgresql/data
+    # PGDATA is set to <mountPath>/pgdata so initdb uses a clean subdir on the
+    # PVC (avoids "directory not empty" from lost+found on new volumes).
+  resources: {}
+  service:
+    port: 5432
+
+minio:
+  enabled: true
+  image:
+    repository: minio/minio
+    tag: latest
+    pullPolicy: IfNotPresent
+  # Dev defaults — override for production.
+  auth:
+    rootUser: minioadmin
+    rootPassword: minioadmin
+  bucket: flowspace
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /data
+  resources: {}
+  service:
+    apiPort: 9000
+    consolePort: 9001
+  # Bucket creation. Rendered as
+  # an init container on the server pod so the bucket exists BEFORE the server's
+  # startup objectstore.BucketExists check (otherwise the server exits fatally).
+  # Only applies when minio.enabled=true. Set false if the bucket is
+  # pre-provisioned by other means.
+  createBucket:
+    enabled: true
+    image:
+      repository: minio/mc
+      tag: latest
+      pullPolicy: IfNotPresent
+
+# ---- external services (used when a bundled dep is disabled) -----------------
+# When postgresql.enabled=false, build the DSN from these values.
+externalDatabase:
+  dsn: ""          # full DSN; when set, overrides host/port/user/password/database
+  host: ""
+  port: 5432
+  user: ""
+  password: ""
+  database: ""
+  sslmode: disable
+
+# When minio.enabled=false, flowspace connects to this S3 endpoint.
+externalS3:
+  endpoint: ""     # host:port, e.g. s3.example.com:443
+  accessKey: ""
+  secretKey: ""
+  bucket: flowspace
+  region: ""
+  tlsEnabled: true
+  bucketLookup: "auto"
+
+# Existing secret holding FLOWSPACE_DSN / FLOWSPACE_S3_* keys. When set, the
+# chart does not generate a secret and the server loads all values from it.
+existingSecret: ""
