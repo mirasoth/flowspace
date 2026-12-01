@@ -170,6 +170,55 @@ S3-backed workspace files/folders (CRUD), and manage sessions scoped to the
 active workspace, plus tasks and memory search. See the
 [main README](../../README.md#kubernetes--helm) for the full feature list.
 
+## Customizing the flowjet agent (identity & deliverables)
+
+By default (`flowjet.config.fromFiles=false`) the chart renders the flowjet
+config from values, using the same **config-driven customization** as miracloud
+`agentspace` ↔ `flowjet-agentspace` — no flowjet source changes, no image
+rebuild. Two layers work together:
+
+1. **Directory adaptation (`deliverables/`)** — `flowjet.agent.rules` is
+   injected as a `<HOST_RULES>` block on every system-prompt tier, telling the
+   agent to save valuable final outputs directly under `deliverables/` and keep
+   temporary artifacts in `working/` / `output/`. For those files to appear in
+   flowspace's S3 content tree, `deliverables` must also be in
+   `flowjet.watchedSubdirs` (the `FLOWJET_WORKSPACE_WATCHED_SUBDIRS` env var) —
+   `DirtyTracker` only mirrors watched subdirs back to S3. Both are set by
+   default; keep them in sync if you change either.
+2. **Identity override** — `flowjet.agent.name` sets the assistant name, and
+   `flowjet.agent.identity` renders `agent.assistant_identity` in `soothe.yml`,
+   which replaces the default FlowJet persona ("explicit persona in user's
+   config wins"). `vendorDenylist` lists names the assistant must never claim
+   to be. Set `creator: ""` to omit the "invented by …" byline entirely.
+
+The two config files are merged by flowjet at load time
+(`FLOWJET_SERVER_BACKEND=soothe` → `from_split_yaml_files`) and **key ownership
+matters**: `agent.name` / `agent.rules` are nano-owned (rendered into
+`nano.yml`), while `agent.assistant_identity` is host-owned (rendered into
+`soothe.yml`). `soothe.yml` is mounted in both config modes.
+
+Override any of these in a values file or via `--set`:
+
+```yaml
+flowjet:
+  agent:
+    name: Acme Agent
+    rules:
+      - 'Save final deliverables as files directly under "deliverables/".'
+      - 'Keep temporary artifacts under "working/" or "output/".'
+    identity:
+      creator: Acme                       # "" = no "invented by" byline
+      roleDescription: an autonomous agent in Acme Workspace
+      vendorDenylist: [FlowJet, Soothe, soothe-nano, Claude, ChatGPT, Gemini, Anthropic, OpenAI, Google]
+  watchedSubdirs: "input,working,output,deliverables,materials"
+```
+
+> **Note:** with `flowjet.config.fromFiles=true` the chart mounts your verbatim
+> local `nano.yml` / `soothe.yml` instead, so these `flowjet.agent.*` values are
+> ignored — put the rules/identity directly in your local config files (and keep
+> `watchedSubdirs` consistent with them). The `flowjet-server:2.3.5` image
+> already supports all of the above; no Go/upstream changes are needed.
+
 ## Using external services
 
 Disable the bundled dependencies and point at managed services:
@@ -217,6 +266,11 @@ process starts. Disable it with
 | `flowjet.image.tag` | `2.3.5` | flowjet image tag |
 | `flowjet.provider.apiKey` | `""` | DashScope LLM key (or use `flowjet.existingSecret`) |
 | `flowjet.existingSecret` | `""` | Pre-created Secret with `DASHSCOPE_API_KEY` |
+| `flowjet.agent.name` | `Flowspace Agent` | Assistant name (`agent.name` in `nano.yml`) |
+| `flowjet.agent.rules` | 3 deliverables rules | `<HOST_RULES>` behavior rules (`agent.rules` in `nano.yml`) |
+| `flowjet.agent.identity` | Flowspace persona | `agent.assistant_identity` override (`soothe.yml`) |
+| `flowjet.watchedSubdirs` | `input,working,output,deliverables,materials` | `FLOWJET_WORKSPACE_WATCHED_SUBDIRS` — S3-synced subdirs (must include `deliverables`) |
+| `flowjet.config.fromFiles` | `false` | Mount verbatim local `nano.yml`/`soothe.yml` instead of values-rendered config |
 | `postgresql.enabled` | `true` | Bundle pgvector Postgres |
 | `minio.enabled` | `true` | Bundle MinIO |
 | `minio.createBucket.enabled` | `true` | Create bucket via init container |

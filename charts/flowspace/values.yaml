@@ -272,6 +272,45 @@ flowjet:
       modelRole: dashscope:text-embedding-v4
       dims: 1536
 
+  # Sub-directories flowjet mirrors back into the shared S3 workspace tree
+  # (FLOWJET_WORKSPACE_WATCHED_SUBDIRS). "deliverables" MUST be in this set so
+  # final outputs the agent writes there are visible through flowspace's file
+  # API. WorkspaceManager pre-creates these on workspace open. Keep in sync
+  # with flowjet.agent.rules below (which tells the agent WHERE to write).
+  watchedSubdirs: "input,working,output,deliverables,materials"
+
+  # Deployment agent identity + host rules — the config-driven customization
+  # learned from miracloud agentspace's flowjet-agentspace plane. Rendered into
+  # the ConfigMap (default, values-rendered mode only):
+  #   nano.yml   agent.name + agent.rules  → <HOST_RULES> block on every
+  #              system-prompt tier (constrains agent behavior / deliverables)
+  #   soothe.yml agent.assistant_identity  → replaces the default FlowJet
+  #              persona ("explicit persona in user's config wins")
+  # Ownership matters: agent.name/rules are nano-owned, assistant_identity is
+  # host-owned (soothe.yml). from_split_yaml_files rejects them if misplaced.
+  # When config.fromFiles=true the verbatim local files are used instead and
+  # this block is ignored (your local config already carries these keys).
+  agent:
+    name: "Flowspace Agent"
+    rules:
+      - 'The workspace contains a special folder "deliverables" for valuable final outputs the user cares about (final reports, papers, surveys, exported results).'
+      - 'When you finish such a final output, save it as a file directly under "deliverables/" (for example "deliverables/final_report.md").'
+      - 'Never place temporary or intermediate artifacts under "deliverables/" — keep them under "working/" or elsewhere under "output/".'
+    identity:
+      # Empty creator = no "invented by ..." byline in the identity block.
+      creator: "Flowspace"
+      roleDescription: "an autonomous agent in Flowspace"
+      vendorDenylist:
+        - FlowJet
+        - Soothe
+        - soothe-nano
+        - Claude
+        - ChatGPT
+        - Gemini
+        - Anthropic
+        - OpenAI
+        - Google
+
 # ---- external services (used when a bundled dep is disabled) -----------------
 # When postgresql.enabled=false, build the DSN from these values.
 externalDatabase:

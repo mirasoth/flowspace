@@ -110,6 +110,13 @@ embedded SPA calls the API at `/v1`. See
 for details, and that file for ingress, external-service, secret, and
 autoscaling options, plus `helm lint` / `helm template` validation.
 
+The bundled flowjet agent is **config-driven**: `flowjet.agent.name`,
+`flowjet.agent.rules` (deliverables conventions), `flowjet.agent.identity`
+(assistant persona), and `flowjet.watchedSubdirs` (S3-synced subdirs including
+`deliverables`) let you customize the agent's identity and output directories
+without rebuilding the image. See
+["Customizing the flowjet agent"](charts/flowspace/README.md#customizing-the-flowjet-agent-identity--deliverables).
+
 ## Configuration
 
 All configuration is via environment variables with the `FLOWSPACE_` prefix:

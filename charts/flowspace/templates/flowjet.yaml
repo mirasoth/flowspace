@@ -10,12 +10,17 @@
                  using the SAME bucket + credentials. workspace-sync.json points
                  s3fs at the (bundled or external) MinIO endpoint.
 
-     nano.yml is rendered from values (flowjet.nano) by default. Set
-     flowjet.config.fromFiles=true to instead mount the real local config files
-     verbatim. Supply their contents through flowjet.config.nanoContent /
-     sootheContent (e.g. `helm --set-file flowjet.config.nanoContent=...`), NOT as
-     files inside the chart: the local files are excluded from packaged charts
-     via .helmignore so real keys/personal addresses never ship in a .tgz. This
+     In both modes the loader (FLOWJET_SERVER_BACKEND=soothe) merges nano.yml +
+     soothe.yml via from_split_yaml_files, so soothe.yml is ALWAYS mounted.
+       - Default (fromFiles=false): nano.yml is rendered from values
+         (flowjet.nano + flowjet.agent name/rules), and soothe.yml carries the
+         host-owned agent.assistant_identity (flowjet.agent.identity). This is
+         the config-driven identity + deliverables customization.
+       - fromFiles=true: the real local config files are mounted verbatim.
+     Supply their contents through flowjet.config.nanoContent / sootheContent
+     (e.g. `helm --set-file flowjet.config.nanoContent=...`), NOT as files inside
+     the chart: the local files are excluded from packaged charts via
+     .helmignore so real keys/personal addresses never ship in a .tgz. This
      preserves the full local agent config (providers, router profiles,
      classifier, observability, host rules). Credentials stay env-only in BOTH
      modes: flowjet expands ${VAR} at load time, so the ConfigMap holds no
@@ -83,6 +88,30 @@ data:
         grpc_port: 50051
     vector_store_router:
       default: sqlite_vec_dev:soothe_default
+    # Deployment agent identity + host rules (nano-owned keys). agent.rules is
+    # injected as a <HOST_RULES> block on every system-prompt tier, constraining
+    # where the agent writes final outputs (see flowjet.agent in values.yaml).
+    agent:
+      name: {{ $fj.agent.name | quote }}
+      rules:
+      {{- range $fj.agent.rules }}
+        - {{ . | quote }}
+      {{- end }}
+  # Host-owned keys (soothe.yml sibling of nano.yml). With
+  # FLOWJET_SERVER_BACKEND=soothe the loader merges nano.yml + soothe.yml via
+  # from_split_yaml_files. agent.assistant_identity replaces the default FlowJet
+  # persona ("explicit persona in user's config wins"). Ownership: this key is
+  # host-owned and MUST live in soothe.yml, not nano.yml.
+  soothe.yml: |
+    # Rendered from values.yaml (flowjet.agent.identity).
+    agent:
+      assistant_identity:
+        creator: {{ $fj.agent.identity.creator | quote }}
+        role_description: {{ $fj.agent.identity.roleDescription | quote }}
+        vendor_denylist:
+        {{- range $fj.agent.identity.vendorDenylist }}
+          - {{ . | quote }}
+        {{- end }}
 {{- end }}
   # Always chart-rendered: points at the in-cluster (or external) MinIO, not
   # the localhost endpoint from the developer's local workspace-sync.json.
@@ -200,7 +229,7 @@ spec:
             - name: FLOWJET_WORKSPACE_SYNC_CONFIG
               value: /flowjet/config/workspace-sync.json
             - name: FLOWJET_WORKSPACE_WATCHED_SUBDIRS
-              value: "input,working,output,deliverables,materials"
+              value: {{ $fj.watchedSubdirs | quote }}
             # s3fs/aiobotocore standard vars — sourced from the SAME secret and
             # SAME bucket the flowspace server uses, so both sides agree.
             - name: AWS_ACCESS_KEY_ID
@@ -237,12 +266,15 @@ spec:
               mountPath: /flowjet/config/nano.yml
               subPath: nano.yml
               readOnly: true
-            {{- if $fromFiles }}
+            {{- /* soothe.yml is mounted in BOTH modes: verbatim local config
+                   (fromFiles=true) and the chart-rendered host-owned identity
+                   overlay (default). With FLOWJET_SERVER_BACKEND=soothe the
+                   loader merges nano.yml + soothe.yml via
+                   from_split_yaml_files, so this sibling file is always needed. */}}
             - name: config
               mountPath: /flowjet/config/soothe.yml
               subPath: soothe.yml
               readOnly: true
-            {{- end }}
             - name: config
               mountPath: /flowjet/config/workspace-sync.json
               subPath: workspace-sync.json
