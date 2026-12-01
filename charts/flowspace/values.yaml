@@ -43,6 +43,19 @@ service:
   type: ClusterIP
   port: 8620
 
+# ---- bundled web dashboard ----------------------------------------------------
+# The optional lemon-slime SPA is embedded into the server binary via go:embed
+# and served at "/" (with /assets/*) by the SAME container — there is no extra
+# image, pod, ConfigMap, or frontend build step. Enabling it only flips the
+# FLOWSPACE_ENABLE_WEB env var. Disabled by default.
+web:
+  # Serve the dashboard. When true, `helm install` NOTES print its access URL.
+  enabled: false
+  # NOTE: the embedded index.html calls the API at /v1, so the dashboard only
+  # works while config.basePath is empty (the default). With a non-empty
+  # config.basePath the API lives at <basePath>/v1 and the static dashboard
+  # cannot follow it without a server change — leave basePath empty to use it.
+
 ingress:
   enabled: false
   className: ""

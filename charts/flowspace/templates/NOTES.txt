@@ -3,9 +3,9 @@ flowspace has been deployed.
 {{- if .Values.ingress.enabled }}
 
 Access the API via Ingress:
-{{- range .Values.ingress.hosts }}
+{{- range $host := .Values.ingress.hosts }}
 {{- range .paths }}
-  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ .path }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
 {{- end }}
 {{- end }}
 {{- else }}
@@ -16,6 +16,27 @@ Port-forward to reach it locally:
   kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "flowspace.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
 
 Then: curl http://127.0.0.1:{{ .Values.service.port }}/healthz
+{{- end }}
+
+{{- if include "flowspace.webEnabled" . }}
+
+The bundled lemon-slime web dashboard is ENABLED (served at / by the server
+container). Open it at:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+{{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+{{- end }}
+{{- end }}
+{{- else }}
+  http://127.0.0.1:{{ .Values.service.port }}/   (after the port-forward above)
+{{- end }}
+It needs no frontend toolchain or CDN — the SPA is embedded in the binary.
+{{- if .Values.config.basePath }}
+WARNING: config.basePath is set to "{{ .Values.config.basePath }}", but the
+embedded dashboard calls the API at /v1 and cannot follow a prefixed API. Set
+config.basePath to "" (the default) to use the dashboard.
+{{- end }}
 {{- end }}
 
 {{- if .Values.minio.enabled }}

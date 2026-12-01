@@ -140,8 +140,11 @@ spec:
               value: {{ .Values.config.owner | quote }}
             - name: FLOWSPACE_BASE_PATH
               value: {{ .Values.config.basePath | quote }}
+            # The dashboard is embedded in the server binary (go:embed); no extra
+            # image/pod. web.enabled is the switch; config.enableWeb is kept as a
+            # backward-compatible alias so either value turns it on.
             - name: FLOWSPACE_ENABLE_WEB
-              value: {{ .Values.config.enableWeb | quote }}
+              value: {{ include "flowspace.webEnabled" . | default "false" | quote }}
             # int coercion avoids YAML floats rendering as scientific notation
             # (e.g. 536870912 -> "5.36870912e+08"), which strconv.ParseInt rejects.
             - name: FLOWSPACE_MAX_UPLOAD_BYTES

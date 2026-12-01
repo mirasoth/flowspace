@@ -102,6 +102,17 @@ External:        config.acpAgentUrl as-is (operator points at their own agent).
 {{- end -}}
 
 {{/*
+Whether the bundled web dashboard is enabled. web.enabled is the switch;
+config.enableWeb is kept as a backward-compatible alias so either value turns
+it on. Outputs a non-empty string when enabled and EMPTY when disabled, so it
+can be used directly in `{{ if include "flowspace.webEnabled" . }}` (a literal
+"false" string would be truthy in Go templates).
+*/}}
+{{- define "flowspace.webEnabled" -}}
+{{- if or .Values.web.enabled .Values.config.enableWeb -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 Resolve the S3 endpoint URL used by flowjet's workspace sync (s3fs).
 Bundled MinIO: http://<minio-service>:<apiPort>
 External:      externalS3.endpoint, with http/https chosen from tlsEnabled.

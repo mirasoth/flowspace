@@ -90,9 +90,25 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
   --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 ```
 
-See [charts/flowspace/README.md](charts/flowspace/README.md) for ingress,
-external-service, secret, and autoscaling options, plus `helm lint` /
-`helm template` validation.
+The optional lemon-slime web dashboard is embedded in the server image, so
+enabling it needs no extra resources — just add
+`--set web.enabled=true` (it is served at `/` by the same Service/Ingress):
+
+```bash
+helm upgrade --install flowspace ./charts/flowspace \
+  --namespace flowspace --create-namespace \
+  --set web.enabled=true \
+  --set ingress.enabled=true \
+  --set ingress.hosts[0].host=flowspace.example.com \
+  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].pathType=Prefix
+```
+
+Keep `config.basePath` empty (the default) when using the dashboard, since the
+embedded SPA calls the API at `/v1`. See
+[charts/flowspace/README.md](charts/flowspace/README.md#enable-the-bundled-web-dashboard)
+for details, and that file for ingress, external-service, secret, and
+autoscaling options, plus `helm lint` / `helm template` validation.
 
 ## Configuration
 

@@ -128,6 +128,48 @@ helm upgrade flowspace ./charts/flowspace \
   --set ingress.hosts[0].paths[0].pathType=Prefix
 ```
 
+## Enable the bundled web dashboard
+
+The optional **lemon-slime** dashboard is a build-less SPA embedded into the
+server binary via `go:embed` (no separate image, pod, ConfigMap, CDN, or
+frontend toolchain). Enabling it just sets `FLOWSPACE_ENABLE_WEB=true` on the
+server container; it is then served at `/` (with `/assets/*`) by the same
+Service/Ingress that fronts the API. It is **disabled by default**.
+
+```bash
+# Enable on install (or an existing release) and expose it via Ingress:
+helm upgrade --install flowspace ./charts/flowspace \
+  --namespace flowspace --create-namespace \
+  --set web.enabled=true \
+  --set ingress.enabled=true \
+  --set ingress.hosts[0].host=flowspace.example.com \
+  --set ingress.hosts[0].paths[0].path=/ \
+  --set ingress.hosts[0].paths[0].pathType=Prefix
+# Open http(s)://flowspace.example.com/
+```
+
+Or without Ingress, port-forward the Service and open
+`http://127.0.0.1:8620/`:
+
+```bash
+kubectl -n flowspace port-forward svc/flowspace 8620:8620
+```
+
+`helm install` / `helm upgrade` NOTES print the dashboard URL whenever it is
+enabled. `config.enableWeb=true` also works (kept as a backward-compatible
+alias), so existing values files continue to behave the same.
+
+> **Note:** the embedded `index.html` calls the API at `/v1`, so the dashboard
+> requires `config.basePath` to stay empty (the default). A non-empty
+> `config.basePath` moves the API to `<basePath>/v1` and the static dashboard
+> cannot follow it without a server change. Keep `config.basePath: ""` when
+> using the dashboard.
+
+The dashboard is workspace-first: manage workspaces, browse and edit
+S3-backed workspace files/folders (CRUD), and manage sessions scoped to the
+active workspace, plus tasks and memory search. See the
+[main README](../../README.md#kubernetes--helm) for the full feature list.
+
 ## Using external services
 
 Disable the bundled dependencies and point at managed services:
@@ -167,7 +209,9 @@ process starts. Disable it with
 | `image.tag` | `.Chart.AppVersion` | Server image tag |
 | `service.port` | `8620` | HTTP port |
 | `config.acpAgentUrl` | `ws://flowjet:8618/acp` | External ACP endpoint (ignored when `flowjet.enabled=true`) |
-| `config.enableWeb` | `false` | Builtin web dashboard |
+| `web.enabled` | `false` | Serve the bundled lemon-slime web dashboard at `/` |
+| `config.enableWeb` | `false` | Backward-compatible alias for `web.enabled` |
+| `config.basePath` | `""` | API path prefix; keep empty when using the dashboard |
 | `flowjet.enabled` | `true` | Bundle the flowjet ACP execution plane |
 | `flowjet.image.repository` | `registry.../flowjet-server` | flowjet image |
 | `flowjet.image.tag` | `2.3.5` | flowjet image tag |
