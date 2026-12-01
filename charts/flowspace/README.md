@@ -103,10 +103,24 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 ```
 
 The generated file holds real keys and is excluded from git and packaged charts.
+The generator also adapts the macOS desktop config for the Linux container: it
+disables `sandbox.enabled` (the macOS-only `os_sandbox`/Seatbelt backend has no
+bwrap/Landlock tier in the container and otherwise aborts every agent turn with
+`OsSandboxCapabilityError`). Your `~/.flowjet/config` source is never modified.
 You can also pass the files directly with `--set-file
 flowjet.config.nanoContent=...` / `sootheContent=...`. See
 [`config/README.md`](config/README.md) and the committed
 [`config/templates/`](config/templates/) for details.
+
+> **Both `nanoContent` and `sootheContent` are required when `fromFiles=true`.**
+> The chart fails the render (rather than silently mounting a 0-byte config) if
+> either is empty. An empty `nano.yml` loads no providers, so flowjet falls back
+> to a credential-less OpenAI model and every turn fails with
+> `litellm ... Missing credentials ... OPENAI_API_KEY`. Always regenerate via
+> `scripts/gen-local-values.py` after changing `~/.flowjet/config`, and restart
+> the flowjet rollout (`kubectl -n flowspace rollout restart deploy/flowspace-flowjet`)
+> after a `helm upgrade` — the config is mounted with `subPath`, which does not
+> live-update in a running pod.
 
 ## Using external services
 

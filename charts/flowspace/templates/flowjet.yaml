@@ -30,6 +30,21 @@
 {{- $full := include "flowspace.flowjet.fullname" . }}
 {{- $labels := include "flowspace.labels" . }}
 {{- $fromFiles := $fj.config.fromFiles }}
+{{- /* Fail loudly instead of deploying a broken plane. With fromFiles=true the
+       ConfigMap is built ONLY from nanoContent / sootheContent. If either is
+       empty the pod mounts a 0-byte nano.yml, flowjet loads NO providers, falls
+       back to a credential-less OpenAI model and every agent turn dies with
+       litellm "Missing credentials ... OPENAI_API_KEY". This is exactly what a
+       stale `helm upgrade` (values carrying fromFiles+env but no content) did.
+       Regenerate with scripts/gen-local-values.py, or pass --set-file. */}}
+{{- if $fromFiles }}
+{{- if not $fj.config.nanoContent }}
+{{- fail "flowjet.config.fromFiles=true requires flowjet.config.nanoContent (verbatim nano.yml contents). Without it flowjet has no providers/API keys and every turn fails with litellm 'Missing credentials'. Run scripts/gen-local-values.py or pass --set-file flowjet.config.nanoContent=... ." }}
+{{- end }}
+{{- if not $fj.config.sootheContent }}
+{{- fail "flowjet.config.fromFiles=true requires flowjet.config.sootheContent (verbatim soothe.yml contents). Run scripts/gen-local-values.py or pass --set-file flowjet.config.sootheContent=... ." }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap

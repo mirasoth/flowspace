@@ -4,10 +4,11 @@
 Reads ~/.flowjet/config/{nano.yml,soothe.yml} and writes a gitignored (and
 .helmignored) values.local.yaml that:
 
-  * enables flowjet.config.fromFiles and embeds BOTH config files verbatim as
-    multi-line values (nanoContent / sootheContent), so no config file needs to
-    live inside the chart directory and no real config ever ships in a packaged
-    chart .tgz,
+  * enables flowjet.config.fromFiles and embeds BOTH config files as multi-line
+    values (nanoContent / sootheContent), so no config file needs to live inside
+    the chart directory and no real config ever ships in a packaged chart .tgz.
+    The macOS dev config's sandbox block is adapted for the Linux container
+    (see _adapt_for_container) — the desktop source file is never modified,
   * fills every ${VAR} placeholder referenced by those files from the current
     shell environment (real API keys stay out of git and out of chart packages),
   * pins the locally-built flowspace-server:local image and the cached
@@ -51,6 +52,29 @@ def _literal_representer(dumper: yaml.SafeDumper, data: LiteralStr):
 yaml.add_representer(LiteralStr, _literal_representer, Dumper=yaml.SafeDumper)
 
 
+def _adapt_for_container(nano: str) -> str:
+    """Adapt the macOS desktop dev config for the Linux k8s container.
+
+    ~/.flowjet/config/nano.yml develops against macOS Seatbelt (os_sandbox with
+    a `network:` block the config itself documents as macOS-only). In the Linux
+    container there is no usable bwrap/Landlock tier, so `sandbox.enabled: true`
+    makes flowjet raise OsSandboxCapabilityError while opening EVERY agent
+    session — before any LLM call. Disable just that top-level flag; keep all
+    providers, router profiles, classifier, observability, etc. untouched.
+    The desktop source file is never modified (only the embedded copy).
+    """
+    fixed, count = re.subn(
+        r"(^sandbox:[ \t]*\n[ \t]+enabled:[ \t]*)true\b",
+        r"\g<1>false",
+        nano,
+        count=1,
+        flags=re.M,
+    )
+    if count == 0:
+        print("note: no sandbox.enabled=true found; embedded config used as-is")
+    return fixed
+
+
 def main() -> None:
     contents: dict[str, str] = {}
     for name in ("nano.yml", "soothe.yml"):
@@ -58,6 +82,7 @@ def main() -> None:
         if not src.is_file():
             raise SystemExit(f"missing {src}")
         contents[name] = src.read_text()
+    contents["nano.yml"] = _adapt_for_container(contents["nano.yml"])
 
     placeholders: set[str] = set()
     for text in contents.values():

@@ -59,6 +59,9 @@ flowjet uses your local config content (fromFiles=true), supplied via
 flowjet.config.nanoContent / sootheContent (e.g. --set-file). The LLM keys come
 from flowjet.config.env (injected via the flowjet Secret). Keep the source
 values file out of git AND out of packaged charts.
+The config is mounted with subPath, which does not live-update: after any
+`helm upgrade` that changes the config, restart the flowjet rollout:
+  kubectl -n {{ .Release.Namespace }} rollout restart deploy/{{ include "flowspace.flowjet.fullname" . }}
 {{- else }}
 Set flowjet.provider.apiKey (or flowjet.existingSecret) so the agent can reach
 its LLM provider; without it, agent turns will fail to produce responses.

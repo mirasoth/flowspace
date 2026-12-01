@@ -34,5 +34,13 @@ gitignored **and** `.helmignore`d. `helm -f values.local.yaml` reads it directly
 from disk (bypassing `.helmignore`), so local installs work while packaged charts
 stay clean. You can also pass the contents directly with `--set-file`.
 
+The generator also adapts the macOS desktop config for the Linux container: it
+disables `sandbox.enabled` (macOS-only `os_sandbox`/Seatbelt has no usable
+bwrap/Landlock tier in the pod and aborts every turn). The desktop source file
+is left untouched. Both `nanoContent` and `sootheContent` must be non-empty when
+`fromFiles=true` — the chart fails the render otherwise, because an empty
+`nano.yml` loads no providers and every turn dies with
+`litellm ... Missing credentials ... OPENAI_API_KEY`.
+
 A fresh clone has no local values file; run the generator (or use `--set-file`)
 to supply your local config, or start from the committed `templates/`.
