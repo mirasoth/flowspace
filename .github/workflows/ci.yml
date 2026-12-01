@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only repo access is enough; no secrets or services are needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Format, lint & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          # Reads the toolchain line from go.mod (go 1.27.1) and enables
+          # module/build caching automatically.
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Verify go.mod / go.sum are tidy
+        run: go mod tidy -diff
+
+      # `make lint` is a no-op when golangci-lint is absent, so install the
+      # pinned v2 binary explicitly. The official installer is fast and keeps
+      # CI and local runs on the same version as .golangci.yml.
+      - name: Install golangci-lint
+        run: |
+          set -euo pipefail
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
+            | sh -s -- -b "$(go env GOPATH)/bin" v2.14.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          # `make lint` skips when the binary is missing; fail here instead so
+          # a broken install can never make CI pass without actually linting.
+          test -x "$(go env GOPATH)/bin/golangci-lint"
+
+      # Each step calls a Makefile target so CI and `make check` stay identical.
+      - name: Check formatting
+        run: make fmt-check
+
+      - name: Vet
+        run: make vet
+
+      - name: Lint
+        run: make lint
+
+      # Unit tests only — no PostgreSQL / MinIO / agent services are started,
+      # and the integration build tag is never used here.
+      - name: Unit tests
+        run: make test
