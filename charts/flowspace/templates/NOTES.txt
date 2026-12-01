@@ -28,6 +28,15 @@ WARNING: the bundled PostgreSQL and MinIO use development credentials.
 Override postgresql.auth.* / minio.auth.* (or use existingSecret / external
 services) before deploying to production.
 
+{{- if .Values.web.enabled }}
+
+Bundled web UI (reference dashboard) is enabled. Port-forward to reach it:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "flowspace.web.fullname" . }} {{ .Values.web.service.port }}:{{ .Values.web.service.port }}
+Then open http://127.0.0.1:{{ .Values.web.service.port }}/
+The UI defaults to API base '/v1' (same-origin). For cross-origin use, set
+web.config.apiBase and add the UI origin to config.corsAllowedOrigins.
+{{- end }}
+
 {{- if .Values.flowjet.enabled }}
 
 Bundled flowjet (ACP execution plane) is enabled. flowspace is wired to it at

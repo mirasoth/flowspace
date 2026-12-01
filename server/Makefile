@@ -1,7 +1,7 @@
 # flowspace — Makefile
 #
 # Build/test/lint the Go service. For a local dependency stack (PostgreSQL +
-# MinIO), deploy the Helm chart in charts/flowspace, or point the vars below
+# MinIO), deploy the Helm chart in ../charts/flowspace, or point the vars below
 # at services you run yourself.
 #
 # Run `make` (or `make help`) to list every target.
@@ -12,7 +12,7 @@ GOLANGCI_LINT ?= golangci-lint
 OAPI_CODEGEN  ?= $(HOME)/go/bin/oapi-codegen
 
 # Integration-test connection info. Bring up deps via the Helm chart
-# (charts/flowspace) or supply your own PostgreSQL/MinIO endpoints.
+# (../charts/flowspace) or supply your own PostgreSQL/MinIO endpoints.
 PG_DSN        ?= postgres://postgres:postgres@127.0.0.1:6543/flowspace?sslmode=disable
 S3_ENDPOINT   ?= 127.0.0.1:9100
 S3_ACCESS_KEY ?= mizar
@@ -26,7 +26,7 @@ TEST_S3_BUCKET ?=
 
 .DEFAULT_GOAL := help
 
-.PHONY: build tidy generate-api check-api fmt format autofix fmt-check vet lint \
+.PHONY: build tidy generate-api check-api format fmt-check vet lint \
         test test-integration check ci help
 
 ## ---- build ------------------------------------------------------
@@ -57,7 +57,7 @@ check-api: ## Verify generated code matches the spec and the v0.1.0 baseline
 
 ## ---- quality ----------------------------------------------------
 
-fmt: ## Format Go sources in place (gofmt + golangci-lint fixers)
+format: ## Format Go sources in place (gofmt + golangci-lint fixers)
 	$(GOFMT) -w .
 	@if command -v $(GOLANGCI_LINT) >/dev/null 2>&1; then \
 		$(GOLANGCI_LINT) run --fix --build-tags integration ./...; \
@@ -65,15 +65,11 @@ fmt: ## Format Go sources in place (gofmt + golangci-lint fixers)
 		echo "$(GOLANGCI_LINT) not installed; skipping auto-fixers"; \
 	fi
 
-format: fmt ## Alias for `make fmt`
-
-autofix: fmt ## Alias for `make fmt`
-
 # gofmt -l is read-only: it lists files that need formatting and never writes.
 fmt-check: ## Verify formatting without modifying files
 	@out="$$($(GOFMT) -l .)"; \
 	if [ -n "$$out" ]; then \
-		echo "Unformatted files (run 'make fmt'):"; echo "$$out"; exit 1; \
+		echo "Unformatted files (run 'make format'):"; echo "$$out"; exit 1; \
 	fi
 
 vet: ## Run go vet (default + integration build tags)

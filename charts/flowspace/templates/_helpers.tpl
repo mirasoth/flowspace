@@ -79,6 +79,11 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "%s-flowjet" (include "flowspace.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/* web (reference UI) component name. */}}
+{{- define "flowspace.web.fullname" -}}
+{{- printf "%s-web" (include "flowspace.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{/* Secret name holding flowjet credentials (LLM provider keys). */}}
 {{- define "flowspace.flowjet.secretName" -}}
 {{- if .Values.flowjet.existingSecret -}}

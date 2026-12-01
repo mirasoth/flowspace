@@ -1,13 +1,13 @@
 # flowspace Helm chart
 
-Deploys [flowspace](../../..) on Kubernetes: the server, PostgreSQL (pgvector),
-MinIO (S3), a bucket-creation init step, and the **flowjet** ACP agent. The
-server and flowjet share one S3 workspace tree, so files written by the API and
-by the agent appear together. `FLOWSPACE_ACP_AGENT_URL` is wired automatically.
+Deploys [flowspace](../..) on Kubernetes: the server, PostgreSQL (pgvector),
+MinIO (S3), a bucket-creation init step, the **flowjet** ACP agent, and an
+optional **web** reference UI. The server and flowjet share one S3 workspace
+tree, so files written by the API and by the agent appear together.
+`FLOWSPACE_ACP_AGENT_URL` is wired automatically.
 
 All commands below run from the repository root. The server image is built from
-the `server/` build context; the `web/` directory is a stand-alone reference UI
-and is not part of this chart.
+the `server/` build context; the web image is built from the repository root.
 
 ## Install
 
@@ -16,7 +16,7 @@ Build and push the server image first (the chart does not build it):
 ```bash
 docker build -t <registry>/flowspace-server:0.1.0 -f server/Dockerfile server && docker push <registry>/flowspace-server:0.1.0
 
-helm upgrade --install flowspace ./server/charts/flowspace \
+helm upgrade --install flowspace ./charts/flowspace \
   --namespace flowspace --create-namespace \
   --set image.repository=<registry>/flowspace-server \
   --set flowjet.provider.apiKey=<llm-api-key> --wait
@@ -40,7 +40,7 @@ To expose it externally, enable Ingress (set all path sub-keys so the host is
 not clobbered):
 
 ```bash
-helm upgrade flowspace ./server/charts/flowspace \
+helm upgrade flowspace ./charts/flowspace \
   --set ingress.enabled=true \
   --set ingress.hosts[0].host=flowspace.example.com \
   --set ingress.hosts[0].paths[0].path=/ \
@@ -49,14 +49,33 @@ helm upgrade flowspace ./server/charts/flowspace \
 
 ## Web dashboard (optional reference implementation)
 
-The chart serves **only the API**. `web/` at the repository root is a build-less
-static reference client of `/v1` — it is deliberately not a contract source and
-not deployed here. To preview it, serve that directory with any static file
-server, point `web/config.js` at this Service (for example
-`http://127.0.0.1:8620/v1`), and add the static origin to
-`config.corsAllowedOrigins` if the browser would make a cross-origin request.
-See [`web/README.md`](../../../web/README.md) and the
-[main README](../../../README.md) for details. `config.basePath` remains
+The chart can optionally deploy the `web/` reference UI — a build-less static
+SPA served by nginx. Build the image and enable it:
+
+```bash
+docker build -t flowspace-web:local -f web/Dockerfile .
+
+helm upgrade flowspace ./charts/flowspace \
+  --set web.enabled=true \
+  --set web.image.repository=flowspace-web \
+  --set web.image.tag=local
+```
+
+Port-forward the web Service to preview:
+
+```bash
+kubectl -n flowspace port-forward svc/flowspace-web 8080:80
+# open http://127.0.0.1:8080/
+```
+
+The UI defaults to API base `/v1` (same-origin). When the web and API Services
+share an Ingress, set `ingress.enabled=true` — the chart routes `/v1` and
+`/healthz` to the server and everything else (`/`, `/assets/`) to the web UI.
+
+For cross-origin deployments (web on a different host/port than the API), set
+`web.config.apiBase` to the API's full `/v1` URL and add the UI origin to
+`config.corsAllowedOrigins`. See [`web/README.md`](../../web/README.md) and
+the [main README](../../README.md) for details. `config.basePath` remains
 available for reverse-proxy deployments; the reference client follows it via its
 configurable API base rather than requiring an empty prefix.
 
@@ -93,10 +112,10 @@ one, generate a gitignored values file that embeds it (with all `${VAR}`
 placeholders filled from your shell env), then install:
 
 ```bash
-python3 scripts/gen-local-values.py          # writes server/charts/flowspace/values.local.yaml
+python3 scripts/gen-local-values.py          # writes charts/flowspace/values.local.yaml
 docker build -t flowspace-server:local -f server/Dockerfile server
-helm upgrade --install flowspace ./server/charts/flowspace -n flowspace \
-  --create-namespace -f ./server/charts/flowspace/values.local.yaml --wait
+helm upgrade --install flowspace ./charts/flowspace -n flowspace \
+  --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 ```
 
 The generated file holds real keys and is excluded from git and packaged charts.
@@ -124,7 +143,7 @@ flowjet.config.nanoContent=...` / `sootheContent=...`. See
 Disable bundled dependencies and point at managed services:
 
 ```bash
-helm install flowspace ./server/charts/flowspace \
+helm install flowspace ./charts/flowspace \
   --set postgresql.enabled=false \
   --set externalDatabase.dsn="postgres://user:pass@db.example.com:5432/flowspace?sslmode=require" \
   --set minio.enabled=false \
@@ -162,6 +181,6 @@ exposed there can be added via `extraEnv`.
 ## Validate
 
 ```bash
-helm lint ./server/charts/flowspace
-helm template flowspace ./server/charts/flowspace
+helm lint ./charts/flowspace
+helm template flowspace ./charts/flowspace
 ```

@@ -27,7 +27,7 @@ distributable `helm package` `.tgz`. The chart's `.helmignore` excludes
 ever carry real keys, personal notification addresses, or internal endpoints.
 
 Instead, `scripts/gen-local-values.py` reads `~/.flowjet/config/{nano.yml,soothe.yml}`
-and **embeds their contents** into a generated `server/charts/flowspace/values.local.yaml`
+and **embeds their contents** into a generated `charts/flowspace/values.local.yaml`
 as `flowjet.config.nanoContent` / `sootheContent` literal blocks, together with
 every `${VAR}` value from your shell env (`flowjet.config.env`). That file is
 gitignored **and** `.helmignore`d. `helm -f values.local.yaml` reads it directly

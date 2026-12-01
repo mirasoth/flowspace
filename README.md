@@ -42,7 +42,7 @@ optional reference UI, serve `web/` with any static file server and point
 
 ## Kubernetes / Helm
 
-The [chart](server/charts/flowspace) deploys the server, PostgreSQL (pgvector),
+The [chart](charts/flowspace) deploys the server, PostgreSQL (pgvector),
 MinIO, and flowjet, wired together over ACP and a shared S3 tree. It serves the
 API only; the `web/` directory is not part of the chart.
 
@@ -50,7 +50,7 @@ API only; the `web/` directory is not part of the chart.
 # Build and push the server image (context is server/), then install:
 docker build -t <registry>/flowspace-server:0.1.0 -f server/Dockerfile server && docker push <registry>/flowspace-server:0.1.0
 
-helm upgrade --install flowspace ./server/charts/flowspace \
+helm upgrade --install flowspace ./charts/flowspace \
   --namespace flowspace --create-namespace \
   --set image.repository=<registry>/flowspace-server \
   --set flowjet.provider.apiKey=<llm-api-key> --wait
@@ -61,20 +61,20 @@ curl http://127.0.0.1:8620/healthz
 ```
 
 For a **local cluster using your real `~/.flowjet/config`**, see
-["Local deploy with your real `~/.flowjet/config`"](server/charts/flowspace/README.md#local-deploy-with-your-real-flowjetconfig):
+["Local deploy with your real `~/.flowjet/config`"](charts/flowspace/README.md#local-deploy-with-your-real-flowjetconfig):
 
 ```bash
 python3 scripts/gen-local-values.py
 docker build -t flowspace-server:local -f server/Dockerfile server
-helm upgrade --install flowspace ./server/charts/flowspace -n flowspace \
-  --create-namespace -f ./server/charts/flowspace/values.local.yaml --wait
+helm upgrade --install flowspace ./charts/flowspace -n flowspace \
+  --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 ```
 
 The bundled flowjet is config-driven: `flowjet.agent.name` (assistant name),
 `flowjet.agent.rules` (deliverables conventions), `flowjet.agent.identity`
 (persona), and `flowjet.watchedSubdirs` (S3-synced folders) customize it without
 rebuilding an image. See
-["Customizing the flowjet agent"](server/charts/flowspace/README.md#customizing-the-flowjet-agent).
+["Customizing the flowjet agent"](charts/flowspace/README.md#customizing-the-flowjet-agent).
 
 ## Configuration
 
@@ -94,7 +94,7 @@ All settings are `FLOWSPACE_*` environment variables. Common ones:
 | `FLOWSPACE_EMBEDDING_URL` | | Embeddings URL (enables vector memory) |
 
 Full list: [`server/internal/config/config.go`](server/internal/config/config.go)
-and [`server/charts/flowspace/values.yaml`](server/charts/flowspace/values.yaml)
+and [`charts/flowspace/values.yaml`](charts/flowspace/values.yaml)
 (`config.*` and `extraEnv`).
 
 ## Authentication

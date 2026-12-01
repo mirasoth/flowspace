@@ -112,6 +112,35 @@ data:
       {{- range $fj.agent.rules }}
         - {{ . | quote }}
       {{- end }}
+    {{- /* os_sandbox tool isolation (RFC-CORE-012). Rendered only when
+           flowjet.nano.sandbox.enabled is true. The network policy is
+           Seatbelt-only (macOS); on Linux bwrap the `network` key must be
+           omitted (bwrap rejects explicit network config). The chart renders
+           the network block unconditionally — operators deploying to Linux
+           must set sandbox.enabled=false or use fromFiles=true with a
+           config adapted for the container (see scripts/gen-local-values.py
+           _adapt_for_container). */}}
+    {{- if $fj.nano.sandbox.enabled }}
+    sandbox:
+      enabled: true
+      backend:
+        type: {{ $fj.nano.sandbox.backend.type }}
+        {{ $fj.nano.sandbox.backend.type }}:
+    {{- with $fj.nano.sandbox.backend.os_sandbox }}
+          {{- if .linux_tier }}
+          linux_tier: {{ .linux_tier }}
+          {{- end }}
+          {{- if .allow_degraded }}
+          allow_degraded: {{ .allow_degraded }}
+          {{- end }}
+          {{- with .network }}
+          network:
+            loopback: {{ .loopback }}
+            local_network: {{ .local_network }}
+            public: {{ .public }}
+          {{- end }}
+    {{- end }}
+    {{- end }}
   # Host-owned keys (soothe.yml sibling of nano.yml). With
   # FLOWJET_SERVER_BACKEND=soothe the loader merges nano.yml + soothe.yml via
   # from_split_yaml_files. agent.assistant_identity replaces the default FlowJet

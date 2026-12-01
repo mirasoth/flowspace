@@ -194,7 +194,7 @@ flowjet:
     env: {}
   image:
     repository: registry.cn-hangzhou.aliyuncs.com/lacogito/flowjet-server
-    tag: "2.3.5"
+    tag: "2.3.11"
     pullPolicy: IfNotPresent
   # Single replica + RWO PVC: session/workspace state is node-local. Rolling two
   # pods would fight over the volume, hence the Recreate strategy.
@@ -261,6 +261,27 @@ flowjet:
     embeddingProfile:
       modelRole: dashscope:text-embedding-v4
       dims: 1536
+    # os_sandbox tool isolation (RFC-CORE-012). When enabled, agent tool
+    # execution is confined to an OS-level sandbox (Seatbelt on macOS,
+    # bwrap+seccomp on Linux). The network policy controls outbound egress:
+    #   public: true        → public internet allowed
+    #   loopback: false     → 127/8 and ::1 denied
+    #   localNetwork: false → private/link-local ranges denied
+    # On Linux bwrap the explicit network policy is NOT enforceable (bwrap's
+    # netns is loopback-only); the `network` block must be omitted there.
+    # When fromFiles=true the verbatim local config carries its own sandbox
+    # section and this block is ignored.
+    sandbox:
+      enabled: false
+      backend:
+        type: os_sandbox
+        os_sandbox:
+          linux_tier: auto
+          allow_degraded: true
+          network:
+            loopback: false
+            local_network: false
+            public: true
 
   # Sub-directories flowjet mirrors back into the shared S3 workspace tree
   # (FLOWJET_WORKSPACE_WATCHED_SUBDIRS). "deliverables" MUST be in this set so
@@ -300,6 +321,48 @@ flowjet:
         - Anthropic
         - OpenAI
         - Google
+
+# ---- web (reference UI) --------------------------------------------------------
+# The web/ directory at the repository root is a build-less static SPA that
+# consumes the /v1 API. This deploys it as a separate nginx-served component.
+# Build the image first:
+#   docker build -t flowspace-web:local -f web/Dockerfile .
+# When served from the same origin as the API (shared Ingress), the UI's
+# default API base ('/v1') works with zero configuration. For cross-origin
+# deployments, set web.config.apiBase and add the UI origin to
+# config.corsAllowedOrigins.
+web:
+  enabled: false
+  image:
+    repository: flowspace-web
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 80
+  # The nginx image runs as root by default (port 80). Override with a
+  # non-root image if your cluster enforces Pod Security Standards.
+  podSecurityContext: {}
+  securityContext: {}
+  podAnnotations: {}
+  podLabels: {}
+  livenessProbe:
+    httpGet:
+      path: /
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 15
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http
+    initialDelaySeconds: 3
+    periodSeconds: 10
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
 # ---- external services (used when a bundled dep is disabled) -----------------
 # When postgresql.enabled=false, build the DSN from these values.

@@ -1,0 +1,80 @@
+{{- if .Values.ingress.enabled }}
+{{- $apiFull := include "flowspace.fullname" . }}
+{{- $apiPort := .Values.service.port }}
+{{- $webFull := include "flowspace.web.fullname" . }}
+{{- $webPort := .Values.web.service.port }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "flowspace.fullname" . }}
+  labels:
+    {{- include "flowspace.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          {{- /* When web is enabled, route API paths to the server and
+                everything else to the web UI. When web is disabled, all
+                traffic goes to the server (original behavior). */}}
+          {{- if $.Values.web.enabled }}
+          {{- if eq .path "/" }}
+          # API endpoints → server
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $apiFull }}
+                port:
+                  number: {{ $apiPort }}
+          - path: /healthz
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $apiFull }}
+                port:
+                  number: {{ $apiPort }}
+          # Everything else (UI, /assets/) → web
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $webFull }}
+                port:
+                  number: {{ $webPort }}
+          {{- else }}
+          # Non-root path: route to server (API-first mount)
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ $apiFull }}
+                port:
+                  number: {{ $apiPort }}
+          {{- end }}
+          {{- else }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ $apiFull }}
+                port:
+                  number: {{ $apiPort }}
+          {{- end }}
+          {{- end }}
+    {{- end }}
+{{- end }}
