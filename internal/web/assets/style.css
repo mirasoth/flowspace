@@ -159,8 +159,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .brand { display: flex; align-items: center; gap: var(--space-3); }
 .logo-mark {
   display: inline-flex;
-  filter: drop-shadow(0 2px 4px rgba(78, 158, 0, 0.25));
+  filter: drop-shadow(0 2px 4px rgba(90, 95, 234, 0.25));
 }
+.logo-mark img { display: block; width: 34px; height: 34px; }
 .wordmark {
   font-size: var(--font-size-xl);
   font-weight: 800;
