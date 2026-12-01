@@ -1,0 +1,14 @@
+# oapi-codegen configuration for the gin server.
+# Run: oapi-codegen -config oapi-codegen.yaml openapi/flowspace.yaml
+#
+# internal/apigen/server.gen.go is GENERATED — never edit it by hand.
+# `make generate-api` regenerates this file AND pkg/client/client.gen.go from
+# the single source of truth (openapi/flowspace.yaml).
+package: apigen
+generate:
+  gin-server: true
+  models: true
+  embedded-spec: true
+output: internal/apigen/server.gen.go
+output-options:
+  skip-prune: true

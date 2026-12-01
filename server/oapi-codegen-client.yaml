@@ -1,0 +1,12 @@
+# oapi-codegen configuration for the Go client SDK.
+# Run: oapi-codegen -config oapi-codegen-client.yaml openapi/flowspace.yaml
+#
+# pkg/client/client.gen.go is GENERATED — never edit it by hand. Regenerate
+# with `make generate-api` (which also refreshes the gin server below).
+package: client
+generate:
+  client: true
+  models: true
+output: pkg/client/client.gen.go
+output-options:
+  skip-prune: true
