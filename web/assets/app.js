@@ -66,15 +66,13 @@
     // inline code: `...` (do first so its contents stay literal)
     t = t.replace(/`([^`]+)`/g, (_, c) => `<code class="md-code">${c}</code>`);
     // bold **...** or __...__
-    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(
-      /__([^_]+)__/g,
-      '<strong>$1</strong>',
-    );
+    t = t
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/__([^_]+)__/g, '<strong>$1</strong>');
     // italic *...* or _..._
-    t = t.replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>').replace(
-      /(^|[^_])_([^_\s][^_]*?)_/g,
-      '$1<em>$2</em>',
-    );
+    t = t
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>')
+      .replace(/(^|[^_])_([^_\s][^_]*?)_/g, '$1<em>$2</em>');
     // strikethrough ~~...~~
     t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     // links [text](url) — sanitize to http(s) only
@@ -329,6 +327,11 @@
   const LS_SIDEBAR = 'flowspace.sidebarCollapsed.v1';
   const LS_DOCK = 'flowspace.uploadDock.v1';
   const LS_RESOLVED = 'flowspace.resolvedSessions.v1';
+  // Client convention only: the API keeps SessionCreate.name optional. The
+  // server replaces this default once with an agent-generated title.
+  const DEFAULT_SESSION_NAME = 'New Session';
+  const MENTION_MAX_RESULTS = 8;
+  const MENTION_MAX_REFS = 16;
   function loadJSON(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -354,6 +357,11 @@
     activeWorkspace: null, // workspace id
     sessions: [],
     activeSession: null, // session id
+    // Transcripts are keyed by session id, NOT stored on session objects:
+    // loadSessions() replaces `state.sessions` wholesale with API records
+    // (which have no `messages` field), so any transcript cached on a session
+    // object would be silently dropped on every list refresh.
+    transcripts: new Map(), // session id → message array
     files: [],
     path: '',
     search: '',
@@ -364,6 +372,11 @@
     eventSource: null,
     streamKey: '',
     pendingDelta: '',
+    composerRefs: [], // structured workspace-file references for the next prompt
+    fileIndex: null, // { workspaceId, files: [path] } cached recursive listing
+    mention: null, // { query, start, items, active, loading } when the @ picker is open
+    mentionSeq: 0, // invalidates in-flight index fetches when the query changes
+    composing: false, // guards the first-message auto-create against double sends
   };
   let dockPrefs = Object.assign({ visible: true, collapsed: false }, loadJSON(LS_DOCK, {}) || {});
   let resolved = new Set(Array.isArray(loadJSON(LS_RESOLVED, [])) ? loadJSON(LS_RESOLVED, []) : []);
@@ -372,6 +385,16 @@
   const activeWs = () => state.workspaces.find((w) => w.id === state.activeWorkspace) || null;
   const currentSession = () => state.sessions.find((s) => s.id === state.activeSession) || null;
   const wsSessions = () => state.sessions;
+  const messagesFor = (sid) => (sid ? state.transcripts.get(sid) || [] : []);
+  const setMessagesFor = (sid, list) => {
+    if (sid) state.transcripts.set(sid, Array.isArray(list) ? list : []);
+  };
+  const appendMessageFor = (sid, msg) => {
+    if (!sid) return;
+    const list = messagesFor(sid);
+    list.push(msg);
+    state.transcripts.set(sid, list);
+  };
   const bytesUsed = () =>
     state.files.reduce((a, f) => a + (f.type === 'file' ? f.size || 0 : 0), 0);
 
@@ -557,6 +580,7 @@
     $('#sidebar').classList.remove('is-open');
     $('#backdrop').classList.remove('is-open');
     $('#popover').classList.remove('is-open');
+    if (state.mention) closeMention();
     if (isMobile()) $('#sidebarToggle').setAttribute('aria-expanded', 'false');
   }
   function copyText(text, label) {
@@ -624,7 +648,7 @@
       </button>`,
           )
           .join('')
-      : `<div class="empty-mini">${state.sessions.length ? 'No sessions match your search.' : 'No sessions yet — create one to start working.'}</div>`;
+      : `<div class="empty-mini">${state.sessions.length ? 'No sessions match your search.' : 'Send your first message below to start a session.'}</div>`;
   }
 
   function msgHtml(m) {
@@ -642,45 +666,252 @@
       </div>
     </div>`;
   }
+  function setComposerEnabled(enabled) {
+    $('#composer').classList.toggle('is-disabled', !enabled);
+    $('#composerInput').disabled = !enabled;
+    $('#sendBtn').disabled = !enabled;
+    $('#attachBtn').disabled = !enabled;
+    $('#mentionBtn').disabled = !enabled;
+  }
+  function setConvActionsEnabled(enabled) {
+    ['cancelBtn', 'resetBtn', 'resolveBtn', 'convMore'].forEach((id) => {
+      const el = $('#' + id);
+      if (el) el.disabled = !enabled;
+    });
+  }
+  function flashConvTitle() {
+    const el = $('#convTitle');
+    if (!el) return;
+    el.classList.remove('title-flash');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('title-flash');
+  }
   function renderThread() {
     const s = currentSession();
     const parts = [];
+    const thread = $('#thread');
+    // Streaming bubbles / thinking notes / the typing indicator are appended
+    // straight to #thread and are not part of the persisted transcript. Detach
+    // and re-attach them around a full re-render so a mid-turn refresh cannot
+    // wipe an in-progress reply.
+    const sid = s ? s.id : null;
+    const live = Array.from(thread.children).filter(
+      (el) =>
+        el.classList.contains('streaming') ||
+        el.id === 'thinkingNote' ||
+        el.querySelector('.bubble.typing'),
+    );
+    // Live nodes belong to one session only; never carry a half-written reply
+    // into another session's thread (or into the zero-session welcome state).
+    const keep = live.filter((el) => sid && el.dataset.sid === sid);
+    live.forEach((el) => el.remove());
     if (!s) {
-      $('#thread').innerHTML =
-        `<div class="empty-thread"><div class="et-icon">${icon('spark')}</div><strong>${state.activeWorkspace ? 'No sessions yet' : 'No workspace selected'}</strong><p>${state.activeWorkspace ? 'Create a session to start working in this workspace.' : 'Create a workspace on the left to get started.'}</p></div>`;
-      $('#convTitle').textContent = state.activeWorkspace ? 'No session selected' : 'No workspace';
+      const hasWs = !!state.activeWorkspace;
+      thread.innerHTML = hasWs
+        ? `<div class="welcome-thread"><div class="wt-icon">${icon('spark')}</div><h2>What are we working on?</h2><p>Write a message below to start your first session. Type <kbd>@</kbd> to reference a workspace file, or use the paperclip to upload one.</p><div class="wt-hints"><span>${icon('at')} Reference a file</span><span>${icon('attach')} Attach an upload</span></div></div>`
+        : `<div class="empty-thread"><div class="et-icon">${icon('spark')}</div><strong>No workspace selected</strong><p>Create a workspace on the left to get started.</p></div>`;
+      $('#convTitle').textContent = hasWs ? 'Start a conversation' : 'No workspace';
       $('#convStatus').className = 'status-pill mini idle';
       $('#convStatus').innerHTML = '<i></i> idle';
-      $('#composer').classList.add('is-disabled');
-      $('#composerInput').disabled = true;
-      $('#sendBtn').disabled = true;
+      // A workspace is enough to start: the first message creates the session.
+      setComposerEnabled(hasWs && !state.composing);
+      setConvActionsEnabled(false);
       $('#resolvedBanner').hidden = true;
       return;
     }
+    setConvActionsEnabled(true);
     parts.push(
       `<div class="sys-note">Session started · ${esc(fmtTime(s.createdAt) || clock())}</div>`,
     );
-    (s.messages || []).forEach((m) => parts.push(msgHtml(m)));
-    if (!(s.messages || []).length) {
+    const msgs = messagesFor(s.id);
+    msgs.forEach((m) => parts.push(msgHtml(m)));
+    if (!msgs.length) {
       parts.push(
-        `<div class="empty-thread"><div class="et-icon">${icon('spark')}</div><strong>Start the conversation</strong><p>Describe what you want to work on — files, scans, or anything in this workspace.</p></div>`,
+        `<div class="welcome-thread compact"><div class="wt-icon">${icon('spark')}</div><h2>Start the conversation</h2><p>Describe what you want to work on. Type <kbd>@</kbd> to reference a file in this workspace.</p></div>`,
       );
     }
-    $('#thread').innerHTML = parts.join('');
-    $('#thread').scrollTop = $('#thread').scrollHeight;
+    thread.innerHTML = parts.join('');
+    keep.forEach((el) => thread.appendChild(el));
+    thread.scrollTop = thread.scrollHeight;
 
     $('#convTitle').textContent = s.name || s.id;
     const sc = statusClass(s);
     $('#convStatus').className = 'status-pill mini ' + sc;
     $('#convStatus').innerHTML = `<i></i> ${esc(statusLabel(s))}`;
     const ro = isResolved(s.id);
-    $('#composer').classList.toggle('is-disabled', ro || s.status === 'running');
-    $('#composerInput').disabled = ro || s.status === 'running';
-    $('#sendBtn').disabled = ro || s.status === 'running';
+    setComposerEnabled(!ro && s.status !== 'running' && !state.composing);
     $('#resolvedBanner').hidden = !ro;
     $('#resolveBtn').innerHTML = ro ? `${icon('refresh')} Reopen` : `${icon('check')} Resolve`;
   }
 
+  // --------------------------------------------------------------------------
+  // Composer references (@)
+  // --------------------------------------------------------------------------
+  function invalidateFileIndex() {
+    state.fileIndex = null;
+  }
+  function renderComposerRefs() {
+    const box = $('#composerRefs');
+    if (!box) return;
+    box.hidden = state.composerRefs.length === 0;
+    box.innerHTML = state.composerRefs
+      .map(
+        (ref, i) =>
+          `<span class="ref-chip" title="${esc(ref.path)}">${icon('file')}<span class="ref-name">${esc(baseName(ref.path))}</span><button data-ref-i="${i}" title="Remove reference" aria-label="Remove reference">${icon('x')}</button></span>`,
+      )
+      .join('');
+  }
+  function clearComposerRefs() {
+    state.composerRefs = [];
+    renderComposerRefs();
+  }
+  function addComposerRef(path) {
+    const norm = normPath(path);
+    if (!norm) return;
+    if (state.composerRefs.some((r) => r.path === norm)) return;
+    if (state.composerRefs.length >= MENTION_MAX_REFS) {
+      toast(`At most ${MENTION_MAX_REFS} references per message`);
+      return;
+    }
+    state.composerRefs.push({ type: 'workspace_file', path: norm });
+    renderComposerRefs();
+  }
+  function closeMention() {
+    state.mentionSeq++;
+    state.mention = null;
+    const panel = $('#mentionPanel');
+    if (panel) panel.hidden = true;
+  }
+  // fileIndex is one recursive listing per workspace, fetched lazily on first
+  // `@` and invalidated whenever the workspace or its file tree changes.
+  async function ensureFileIndex() {
+    const ws = state.activeWorkspace;
+    if (!ws) return [];
+    if (state.fileIndex && state.fileIndex.workspaceId === ws) return state.fileIndex.files;
+    const data = await api.get(fileBase() + query({ recursive: true }), { silent: true });
+    const entries = data && Array.isArray(data.entries) ? data.entries : [];
+    const files = entries
+      .filter((e) => e && e.type !== 'directory' && e.path)
+      .map((e) => normPath(e.path))
+      .filter((p) => p && !p.startsWith('.workspace/') && p !== '.workspace');
+    // Guard against a workspace switch while the request was in flight.
+    if (state.activeWorkspace !== ws) return [];
+    state.fileIndex = { workspaceId: ws, files };
+    return files;
+  }
+  function mentionMatches(files, q) {
+    const needle = q.trim().toLowerCase();
+    const scored = files
+      .map((p) => {
+        const lower = p.toLowerCase();
+        const idx = lower.indexOf(needle);
+        if (idx < 0) return null;
+        return { path: p, score: idx * 1000 + p.length };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.score - b.score)
+      .slice(0, MENTION_MAX_RESULTS);
+    return scored.map((x) => x.path);
+  }
+  function renderMention() {
+    const panel = $('#mentionPanel');
+    const m = state.mention;
+    if (!panel || !m) return;
+    panel.hidden = false;
+    panel.innerHTML =
+      `<div class="mention-head"><span>Reference workspace file</span><span>↑↓ · Enter · Esc</span></div>` +
+      (m.items.length
+        ? m.items
+            .map((p, i) => {
+              const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : 'workspace root';
+              return `<button class="mention-item ${i === m.active ? 'is-active' : ''}" data-mention-i="${i}">${icon('file')}<span class="mi-path">${esc(p)}</span><span class="mi-dir">${esc(dir)}</span></button>`;
+            })
+            .join('')
+        : `<div class="mention-empty">${m.loading ? 'Loading files…' : 'No matching files in this workspace'}</div>`);
+  }
+  function mentionContextAtCaret() {
+    const el = $('#composerInput');
+    const caret = el.selectionStart == null ? el.value.length : el.selectionStart;
+    const before = el.value.slice(0, caret);
+    // `@` starts a token only at the beginning or after whitespace; the token
+    // itself may not contain whitespace or another `@`.
+    const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    if (!match) return null;
+    return { start: before.length - match[1].length - 1, query: match[1], caret };
+  }
+  async function updateMention() {
+    const ctx = mentionContextAtCaret();
+    if (!ctx || !state.activeWorkspace) {
+      closeMention();
+      return;
+    }
+    const prev = state.mention;
+    const seq = ++state.mentionSeq;
+    const ws = state.activeWorkspace;
+    state.mention = {
+      start: ctx.start,
+      query: ctx.query,
+      items: prev && prev.start === ctx.start ? prev.items : [],
+      active: 0,
+      loading: !prev || !state.fileIndex || state.fileIndex.workspaceId !== ws,
+    };
+    renderMention();
+    try {
+      const files = await ensureFileIndex();
+      // Only the newest request may paint results; the user may have typed on.
+      if (seq !== state.mentionSeq || state.activeWorkspace !== ws || !state.mention) return;
+      state.mention.items = mentionMatches(files, state.mention.query);
+      state.mention.loading = false;
+      state.mention.active = 0;
+      renderMention();
+    } catch (err) {
+      if (seq !== state.mentionSeq || !state.mention) return;
+      state.mention.loading = false;
+      renderMention();
+      reportError(err);
+    }
+  }
+  function openMentionAtCaret() {
+    const el = $('#composerInput');
+    if (!el || el.disabled) return;
+    const caret = el.selectionStart == null ? el.value.length : el.selectionStart;
+    const before = el.value.slice(0, caret);
+    const needsSpace = before && !/\s$/.test(before);
+    const insert = (needsSpace ? ' ' : '') + '@';
+    el.value = before + insert + el.value.slice(caret);
+    const pos = caret + insert.length;
+    el.setSelectionRange(pos, pos);
+    el.style.height = 'auto';
+    el.style.height = Math.min(120, el.scrollHeight) + 'px';
+    el.focus();
+    updateMention();
+  }
+  function moveMention(delta) {
+    const m = state.mention;
+    if (!m || !m.items.length) return;
+    m.active = (m.active + delta + m.items.length) % m.items.length;
+    renderMention();
+  }
+  function chooseMention(i) {
+    const m = state.mention;
+    if (!m || !m.items[i]) return;
+    const path = m.items[i];
+    const el = $('#composerInput');
+    const caret = el.selectionStart == null ? el.value.length : el.selectionStart;
+    // Replace the typed `@query` token with the resolved `@path`; the chip is
+    // the canonical reference and removing it also removes this token.
+    const left = el.value.slice(0, m.start);
+    const right = el.value.slice(caret);
+    const insert = '@' + path + ' ';
+    el.value = left + insert + right;
+    const pos = left.length + insert.length;
+    el.setSelectionRange(pos, pos);
+    el.style.height = 'auto';
+    el.style.height = Math.min(120, el.scrollHeight) + 'px';
+    addComposerRef(path);
+    closeMention();
+    el.focus();
+  }
   function renderCrumb() {
     const parts = state.path ? state.path.split('/').filter(Boolean) : [];
     let acc = '';
@@ -753,12 +984,14 @@
     renderWorkspaces();
     renderSessions();
     renderThread();
+    renderComposerRefs();
     renderFiles();
     updateChrome();
   }
 
   function switchTab(tab) {
     state.tab = tab;
+    closeMention();
     $$('.seg').forEach((b) => {
       const on = b.dataset.tab === tab;
       b.classList.toggle('is-active', on);
@@ -819,6 +1052,9 @@
       const data = await api.get(sessionBase(), { silent: true });
       if (state.activeWorkspace !== wsId) return; // stale guard
       state.sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
+      // Never prune the transcript cache here: a transient empty/failed list
+      // must not erase in-memory history. Deletion is handled explicitly by
+      // deleteActiveSession(), and the cache is bounded by session count.
     } catch (err) {
       if (state.activeWorkspace === wsId) state.sessions = [];
       reportError(err);
@@ -829,14 +1065,15 @@
     renderSessions();
   }
   async function loadMessages() {
-    const s = currentSession();
-    if (!s) return;
-    const wsId = state.activeWorkspace,
-      sid = s.id;
+    const sid = state.activeSession;
+    if (!sid) return;
+    const wsId = state.activeWorkspace;
     try {
       const data = await api.get(sessionUrl(sid) + '/messages', { silent: true });
       if (state.activeWorkspace !== wsId || state.activeSession !== sid) return;
-      s.messages = data && Array.isArray(data.messages) ? data.messages : [];
+      // Write into the id-keyed cache, never onto a session object: a
+      // concurrent loadSessions() may already have replaced that object.
+      setMessagesFor(sid, data && Array.isArray(data.messages) ? data.messages : []);
       renderThread();
     } catch (err) {
       reportError(err);
@@ -856,6 +1093,9 @@
     return s.slice(s.lastIndexOf('/') + 1);
   }
   async function loadFiles() {
+    // Every file mutation funnels through a listing refresh; the @ index is
+    // rebuilt lazily on the next picker open.
+    invalidateFileIndex();
     if (!state.activeWorkspace) {
       state.files = [];
       renderFiles();
@@ -897,6 +1137,9 @@
     state.path = '';
     state.search = '';
     state.activeSession = null;
+    closeMention();
+    clearComposerRefs();
+    invalidateFileIndex();
     clearSelection();
     state.sessions = [];
     state.files = [];
@@ -931,6 +1174,7 @@
     if (!div) {
       div = document.createElement('div');
       div.className = 'msg assistant streaming';
+      div.dataset.sid = state.activeSession || '';
       div.innerHTML = `<div class="msg-avatar">FS</div><div class="msg-body"><div class="msg-meta"><strong>flowspace</strong><span>${clock()}</span></div><div class="bubble"></div></div>`;
       thread.appendChild(div);
     }
@@ -951,6 +1195,7 @@
       note = document.createElement('div');
       note.id = 'thinkingNote';
       note.className = 'sys-note thinking-note';
+      note.dataset.sid = state.activeSession || '';
       $('#thread').appendChild(note);
     }
     note.textContent = text;
@@ -997,6 +1242,32 @@
       renderSessions();
       updateChrome();
     });
+    es.addEventListener('session_updated', (e) => {
+      if (!isCurrent()) return;
+      // Server writes strconv.Quote(JSON string); sseData() unwraps the first
+      // JSON layer, so the payload still needs one parse to get the object.
+      let name = '';
+      try {
+        const payload = JSON.parse(sseData(e));
+        if (payload && typeof payload === 'object') name = String(payload.name || '');
+      } catch (_) {
+        /* malformed payload: fall through to the authoritative refresh */
+      }
+      if (name && isCurrent()) {
+        const cur = currentSession();
+        if (cur) cur.name = name;
+        $('#convTitle').textContent = name;
+        renderSessions();
+        flashConvTitle();
+      }
+      // The session resource is authoritative; SSE is best-effort. Reconcile
+      // from the server so a stale/manual name cannot disagree with the UI.
+      loadSessions().then(() => {
+        if (!isCurrent()) return;
+        const cur = currentSession();
+        if (cur && cur.name) $('#convTitle').textContent = cur.name;
+      });
+    });
     es.addEventListener('complete', () => {
       if (!isCurrent()) return;
       finishStream();
@@ -1005,6 +1276,12 @@
       renderSessions();
       updateChrome();
       loadMessages(); // reconcile with the persisted transcript (renders thread)
+      // The agent-generated title arrives after `complete` and SSE delivery is
+      // non-blocking; a short refresh makes the list authoritative even when
+      // the `session_updated` event was dropped.
+      setTimeout(() => {
+        if (isCurrent()) loadSessions();
+      }, 2500);
     });
     es.addEventListener('error', (e) => {
       if (!isCurrent()) return;
@@ -1080,23 +1357,52 @@
     }
   }
 
+  // createSession creates a default-named session. No modal: the name is
+  // generated by the agent after the first turn (or renamed manually later).
+  // `quiet` suppresses the toast for the first-message auto-create path.
+  async function createSession(quiet) {
+    if (!state.activeWorkspace) return null;
+    try {
+      const s = await api.post(sessionBase(), { name: DEFAULT_SESSION_NAME });
+      if (!s || !s.id) return null;
+      if (!quiet) toast(`Session “${s.name || s.id}” created`);
+      state.activeSession = s.id;
+      await loadSessions();
+      await selectSession(s.id);
+      return s;
+    } catch (err) {
+      reportError(err);
+      return null;
+    }
+  }
   async function newSession() {
     if (!state.activeWorkspace) {
       await createWorkspace();
       return;
     }
+    closeMention();
+    clearComposerRefs();
+    await createSession(false);
+  }
+  async function renameSession() {
+    const s = currentSession();
+    if (!s) return;
+    const current = s.name || s.id;
     const v = await openModal({
-      title: 'New session',
-      desc: 'Give this session a short, recognisable name.',
-      placeholder: 'e.g. literature scan',
-      confirm: 'Create session',
+      title: 'Rename session',
+      desc: 'A custom name is never overwritten by the automatic title.',
+      value: current,
+      placeholder: 'Session name',
+      confirm: 'Rename',
     });
-    if (!v) return;
+    if (!v || v === current) return;
     try {
-      const s = await api.post(sessionBase(), { name: v });
-      toast(`Session “${s.name || s.id}” created`);
+      const updated = await api.patch(sessionUrl(s.id), { name: v });
+      s.name = (updated && updated.name) || v;
+      renderSessions();
+      renderThread();
+      toast('Session renamed');
       await loadSessions();
-      if (s && s.id) await selectSession(s.id);
     } catch (err) {
       reportError(err);
     }
@@ -1109,7 +1415,8 @@
     renderSessions();
     const s = currentSession();
     if (s) {
-      s.messages = [];
+      // Keep the cached transcript visible while the authoritative copy loads;
+      // clearing it here would blank the thread on every session switch.
       renderThread();
       await loadMessages();
       connectEvents();
@@ -1125,6 +1432,8 @@
         await api.del(sessionUrl(s.id));
         toast('Session deleted');
         closeEventSource();
+        state.transcripts.delete(s.id);
+        state.pendingDelta = '';
         resolved.delete(s.id);
         saveResolved();
         state.activeSession = null;
@@ -1139,40 +1448,72 @@
     })();
   }
   async function sendMessage() {
-    const s = currentSession();
-    if (!s || isResolved(s.id) || s.status === 'running') return;
+    if (state.composing || !state.activeWorkspace) return;
     const el = $('#composerInput'),
       text = el.value.trim();
     if (!text) return;
-    el.value = '';
-    el.style.height = 'auto';
-    s.messages = s.messages || [];
-    s.messages.push({ role: 'user', content: text, createdAt: new Date().toISOString() });
-    s.status = 'running';
-    renderThread();
-    renderSessions();
-    updateChrome();
-    // typing indicator
-    const typing = document.createElement('div');
-    typing.className = 'msg assistant';
-    typing.innerHTML = `<div class="msg-avatar">FS</div><div class="msg-body"><div class="msg-meta"><strong>flowspace</strong><span>typing</span></div><div class="bubble typing"><i></i><i></i><i></i></div></div>`;
-    $('#thread').appendChild(typing);
-    $('#thread').scrollTop = $('#thread').scrollHeight;
+    const refs = state.composerRefs.map((r) => ({ type: r.type, path: r.path }));
+    state.composing = true;
+    setComposerEnabled(false);
+    let sent = false;
     try {
-      await api.post(sessionUrl(s.id) + '/prompt', { message: text });
-      typing.remove();
-      if (!state.eventSource) connectEvents();
-    } catch (err) {
-      typing.remove();
-      s.status = 'failed';
-      s.messages.push({
-        role: 'error',
-        content: (err && err.message) || 'Prompt failed',
+      // ChatGPT-style start: the first message creates the session itself.
+      let s = currentSession();
+      if (!s) {
+        const created = await createSession(true);
+        if (!created) return;
+        s = currentSession();
+        if (!s) return;
+      }
+      if (isResolved(s.id) || s.status === 'running') return;
+      el.value = '';
+      el.style.height = 'auto';
+      clearComposerRefs();
+      closeMention();
+      appendMessageFor(s.id, {
+        role: 'user',
+        content: text,
         createdAt: new Date().toISOString(),
       });
+      s.status = 'running';
+      sent = true;
       renderThread();
       renderSessions();
-      reportError(err);
+      updateChrome();
+      // typing indicator
+      const typing = document.createElement('div');
+      typing.className = 'msg assistant';
+      typing.dataset.sid = s.id;
+      typing.innerHTML = `<div class="msg-avatar">FS</div><div class="msg-body"><div class="msg-meta"><strong>flowspace</strong><span>typing</span></div><div class="bubble typing"><i></i><i></i><i></i></div></div>`;
+      $('#thread').appendChild(typing);
+      $('#thread').scrollTop = $('#thread').scrollHeight;
+      try {
+        const body = { message: text };
+        if (refs.length) body.references = refs;
+        await api.post(sessionUrl(s.id) + '/prompt', body);
+        typing.remove();
+        if (!state.eventSource) connectEvents();
+      } catch (err) {
+        typing.remove();
+        s.status = 'failed';
+        appendMessageFor(s.id, {
+          role: 'error',
+          content: (err && err.message) || 'Prompt failed',
+          createdAt: new Date().toISOString(),
+        });
+        renderThread();
+        renderSessions();
+        reportError(err);
+      }
+    } finally {
+      state.composing = false;
+      if (!sent)
+        renderThread(); // pre-send failure: restore the welcome state
+      else {
+        // A running turn stays disabled; a failed prompt re-enables editing.
+        const cur = currentSession();
+        setComposerEnabled(!!cur && !isResolved(cur.id) && cur.status !== 'running');
+      }
     }
   }
   async function cancelTurn() {
@@ -1201,7 +1542,7 @@
       return;
     try {
       await api.post(sessionUrl(s.id) + '/reset', {});
-      s.messages = [];
+      setMessagesFor(s.id, []);
       s.status = 'idle';
       closeEventSource();
       finishStream();
@@ -1234,7 +1575,7 @@
       toast('No transcript to copy');
       return;
     }
-    const text = (s.messages || [])
+    const text = messagesFor(s.id)
       .filter((m) => m.role !== 'system')
       .map(
         (m) => `${m.role === 'user' ? 'You' : 'flowspace'} (${fmtTime(m.createdAt)}): ${m.content}`,
@@ -1841,6 +2182,24 @@
   $('#reopenLink').onclick = toggleResolve;
   $('#sendBtn').onclick = sendMessage;
   $('#composerInput').addEventListener('keydown', (e) => {
+    const m = state.mention;
+    if (m && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      moveMention(e.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (m && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+      e.preventDefault();
+      if (m.items.length) chooseMention(m.active);
+      else closeMention();
+      return;
+    }
+    if (e.key === 'Escape' && m) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMention();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendMessage();
@@ -1849,11 +2208,51 @@
   $('#composerInput').addEventListener('input', (e) => {
     e.target.style.height = 'auto';
     e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px';
+    updateMention();
+  });
+  $('#composerInput').addEventListener('click', () => updateMention());
+  $('#mentionBtn').onclick = openMentionAtCaret;
+  $('#mentionPanel').addEventListener('mousedown', (e) => {
+    const item = e.target.closest('[data-mention-i]');
+    if (item) {
+      e.preventDefault(); // keep the textarea caret/selection intact
+      chooseMention(Number(item.dataset.mentionI));
+    }
+  });
+  $('#composerRefs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ref-i]');
+    if (!btn) return;
+    const i = Number(btn.dataset.refI);
+    const ref = state.composerRefs[i];
+    if (!ref) return;
+    state.composerRefs.splice(i, 1);
+    // Keep the visible text and the structured chip in sync.
+    const el = $('#composerInput');
+    const token = '@' + ref.path;
+    const at = el.value.indexOf(token);
+    if (at >= 0) {
+      const tail = at + token.length;
+      const drop = el.value.slice(tail).startsWith(' ') ? 1 : 0;
+      el.value = el.value.slice(0, at) + el.value.slice(tail + drop);
+    }
+    renderComposerRefs();
+    el.focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (
+      state.mention &&
+      !e.target.closest('#mentionPanel') &&
+      !e.target.closest('#mentionBtn') &&
+      !e.target.closest('#composerInput')
+    ) {
+      closeMention();
+    }
   });
   $('#attachBtn').onclick = () => $('#fileInput').click();
 
   $('#convMore').onclick = (e) =>
     popover(e.currentTarget, [
+      { label: 'Rename session', icon: 'pencil', onClick: renameSession },
       { label: 'Copy transcript', icon: 'copy', onClick: copyTranscript },
       { label: 'Reset session', icon: 'refresh', onClick: resetSession },
       { sep: true },
@@ -2293,6 +2692,7 @@
       else if ($('#moveBackdrop').classList.contains('is-open')) moveDialog.close(null);
       else if ($('#popover').classList.contains('is-open'))
         $('#popover').classList.remove('is-open');
+      else if (state.mention) closeMention();
       else if (state.tab === 'files' && state.selected.size) clearSelection();
       else closeOverlays();
     }

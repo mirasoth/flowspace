@@ -162,10 +162,14 @@ type ImageAttachment struct {
 // background. ErrQueryBusy if a turn is already running on this session;
 // ErrWorkspaceBusy if one is running on the workspace (single-writer sync
 // contract); ErrTooManyTurns if the service-wide concurrency limit is
-// reached. Attachment limits are enforced here (single choke point for API
-// paths).
-func (m *Manager) StartTurn(sessionID, workspaceID, message string, images []ImageAttachment, hints *TurnHints) error {
+// reached. Attachment and reference limits are enforced here (single choke
+// point for API paths).
+func (m *Manager) StartTurn(sessionID, workspaceID, message string, images []ImageAttachment, refs []Reference, hints *TurnHints) error {
 	if err := ValidateImageAttachments(images); err != nil {
+		return err
+	}
+	refs, err := ValidateReferences(refs)
+	if err != nil {
 		return err
 	}
 	if !m.TryAcquireTurnSlot() {
@@ -193,7 +197,7 @@ func (m *Manager) StartTurn(sessionID, workspaceID, message string, images []Ima
 		// session gate is released inside runTurn on its various exit
 		// paths; the workspace key must outlive them all).
 		defer m.gate.ReleaseWorkspace(workspaceID)
-		m.runTurn(ctx, sessionID, workspaceID, message, images, hints)
+		m.runTurn(ctx, sessionID, workspaceID, message, images, refs, hints)
 		cancel()
 	}()
 	return nil
@@ -202,7 +206,7 @@ func (m *Manager) StartTurn(sessionID, workspaceID, message string, images []Ima
 // runTurn executes one reserved turn end-to-end: dial, resume/create ACP
 // session, prompt, stream updates, persist + broadcast on completion/failure.
 // The gate reservation for sessionID must already be held; it is released here.
-func (m *Manager) runTurn(ctx context.Context, sessionID, workspaceID, message string, images []ImageAttachment, hints *TurnHints) {
+func (m *Manager) runTurn(ctx context.Context, sessionID, workspaceID, message string, images []ImageAttachment, refs []Reference, hints *TurnHints) {
 	startedAt := time.Now()
 
 	rec, err := m.store.GetSessionAnyOwner(ctx, sessionID)
@@ -235,7 +239,8 @@ func (m *Manager) runTurn(ctx context.Context, sessionID, workspaceID, message s
 		}
 	}
 
-	resp, promptErr := conn.Prompt(timeoutCtx, BuildPromptBlocks(message, images, hints), PromptMeta(hints))
+	resp, promptErr := conn.Prompt(timeoutCtx,
+		BuildPromptBlocks(message, images, refs, hints), PromptMeta(hints, refs))
 	if promptErr != nil {
 		switch {
 		case errors.Is(promptErr, context.Canceled) || errors.Is(timeoutCtx.Err(), context.Canceled):

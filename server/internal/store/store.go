@@ -423,6 +423,60 @@ func (s *Store) ListSessions(ctx context.Context, ownerID, workspaceID string) (
 	return out, rows.Err()
 }
 
+// UpdateSession applies a partial update to a session owned by ownerID.
+// Ownership is enforced inside the statement so the update cannot be used to
+// mutate another principal's session, even if a caller skips the read check.
+func (s *Store) UpdateSession(ctx context.Context, ownerID, workspaceID, sessionID, name string) (gen.Session, error) {
+	var rec SessionRecord
+	err := s.pool.QueryRow(ctx,
+		`UPDATE sessions AS ses SET name = $4
+		 FROM workspaces AS ws
+		 WHERE ses.id = $1 AND ses.workspace_id = $2
+		   AND ws.id = ses.workspace_id AND ws.owner_id = $3
+		 RETURNING ses.id, ses.workspace_id, ses.name, ses.status,
+		           ses.acp_session_id, ses.reset_count, ses.last_used_at, ses.created_at`,
+		sessionID, workspaceID, ownerID, name).
+		Scan(&rec.SessionID, &rec.WorkspaceID, &rec.Name, &rec.Status, &rec.AcpsessionID,
+			&rec.ResetCount, &rec.LastUsedAt, &rec.CreatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return gen.Session{}, ErrNotFound
+		}
+		return gen.Session{}, err
+	}
+	return rec.ToGen(), nil
+}
+
+// DefaultSessionName is the client-side convention used by the reference UI.
+// The spec keeps `SessionCreate.name` optional, so an empty string is also a
+// default name; both are eligible for a one-time agent-generated title.
+const DefaultSessionName = "New Session"
+
+// AutoRenameSession renames a session only while its name is still the
+// default (empty for spec-level clients, DefaultSessionName for the reference
+// UI). The conditional UPDATE is an atomic compare-and-set: a manual rename
+// racing the agent-generated title wins, and only one observer can rename. It
+// returns updated=false when the name is no longer a default (or the row is
+// gone).
+func (s *Store) AutoRenameSession(ctx context.Context, workspaceID, sessionID, name string) (gen.Session, bool, error) {
+	var rec SessionRecord
+	err := s.pool.QueryRow(ctx,
+		`UPDATE sessions SET name = $3
+		 WHERE id = $1 AND workspace_id = $2 AND name IN ('', $4)
+		 RETURNING id, workspace_id, name, status, acp_session_id,
+		           reset_count, last_used_at, created_at`,
+		sessionID, workspaceID, name, DefaultSessionName).
+		Scan(&rec.SessionID, &rec.WorkspaceID, &rec.Name, &rec.Status, &rec.AcpsessionID,
+			&rec.ResetCount, &rec.LastUsedAt, &rec.CreatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return gen.Session{}, false, nil
+		}
+		return gen.Session{}, false, err
+	}
+	return rec.ToGen(), true, nil
+}
+
 // SetSessionStatus updates the session status (idle|running|failed).
 func (s *Store) SetSessionStatus(ctx context.Context, status, sessionID string) error {
 	_, err := s.pool.Exec(ctx,

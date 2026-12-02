@@ -55,6 +55,24 @@ export FLOWSPACE_CORS_ALLOWED_ORIGINS='http://127.0.0.1:8080'
 CORS is off by default and only ever applies to `/v1`; the allowlist is exact
 (no wildcards). Non-browser clients do not need CORS at all.
 
+## Starting a conversation
+
+- With a workspace but no sessions, the conversation pane shows a welcome
+  state with an active composer — like a chat app's fresh start. Sending the
+  first message creates the session automatically.
+- New sessions are named `New Session` (no name prompt). After the first
+  completed turn the server asks the agent for a short title and renames the
+  session once; a manual **Rename session** (conversation ⋯ menu, via
+  `PATCH .../sessions/{id}`) is never overwritten.
+- Type `@` in the composer (or click the `@` button) to search workspace
+  files. Arrow keys move, Enter/Tab selects, Esc closes. Selected files appear
+  as removable chips and are sent as structured `references` on
+  `POST .../prompt`; the server renders them into the agent's prompt and ACP
+  `_meta`. At most 16 references per message.
+- The paperclip button still uploads files into the workspace file tree (the
+  Files tab); that path is unchanged. Uploads and file changes invalidate the
+  `@` index automatically.
+
 ## Local preview
 
 No npm, bundler, or CDN is involved:

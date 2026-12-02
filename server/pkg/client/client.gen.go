@@ -95,6 +95,21 @@ func (e SessionMessageRole) Valid() bool {
 	}
 }
 
+// Defines values for SessionReferenceType.
+const (
+	WorkspaceFile SessionReferenceType = "workspace_file"
+)
+
+// Valid indicates whether the value is a known member of the SessionReferenceType enum.
+func (e SessionReferenceType) Valid() bool {
+	switch e {
+	case WorkspaceFile:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskStatus.
 const (
 	TaskStatusAborted   TaskStatus = "aborted"
@@ -331,6 +346,39 @@ type SessionPrompt struct {
 		MimeType string `json:"mimeType"`
 	} `json:"images,omitempty"`
 	Message string `json:"message"`
+
+	// References Optional structured references (for example workspace files picked
+	// with `@` in a client). The server validates each path, renders the
+	// references into the prompt text, and passes the structured list in
+	// the ACP request `_meta` under `flowspace.references`. Duplicates
+	// are removed; invalid paths or unknown kinds fail with 400.
+	References *[]SessionReference `json:"references,omitempty"`
+}
+
+// SessionReference A structured reference attached to a prompt, resolved and rendered by
+// the server into the agent's context. Reference kinds are additive:
+// new enum values may be introduced without a new operation. The server
+// rejects kinds it cannot resolve with 400 so a client fails loudly
+// rather than silently losing a reference.
+type SessionReference struct {
+	// Path For `workspace_file`: a workspace-relative path. Absolute paths,
+	// `..` traversal, engine-private `.workspace/` keys and NUL bytes are
+	// rejected.
+	Path string `json:"path"`
+
+	// Type Reference kind. `workspace_file` points at a path inside the
+	// workspace file tree.
+	Type SessionReferenceType `json:"type"`
+}
+
+// SessionReferenceType Reference kind. `workspace_file` points at a path inside the
+// workspace file tree.
+type SessionReferenceType string
+
+// SessionUpdate Mutable session fields. All properties are optional; omitted fields are
+// left unchanged. Additional properties may be introduced additively.
+type SessionUpdate struct {
+	Name *string `json:"name,omitempty"`
 }
 
 // Task defines model for Task.
@@ -552,6 +600,9 @@ type SearchMemoryJSONRequestBody = MemorySearchRequest
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = SessionCreate
 
+// UpdateSessionJSONRequestBody defines body for UpdateSession for application/json ContentType.
+type UpdateSessionJSONRequestBody = SessionUpdate
+
 // PromptSessionJSONRequestBody defines body for PromptSession for application/json ContentType.
 type PromptSessionJSONRequestBody = SessionPrompt
 
@@ -693,6 +744,11 @@ type ClientInterface interface {
 
 	// GetSession request
 	GetSession(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSessionWithBody request with any body
+	UpdateSessionWithBody(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateSession(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, body UpdateSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CancelSession request
 	CancelSession(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -995,6 +1051,30 @@ func (c *Client) DeleteSession(ctx context.Context, workspaceId WorkspaceId, ses
 
 func (c *Client) GetSession(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSessionRequest(c.Server, workspaceId, sessionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateSessionWithBody(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSessionRequestWithBody(c.Server, workspaceId, sessionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateSession(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, body UpdateSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSessionRequest(c.Server, workspaceId, sessionId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1946,6 +2026,60 @@ func NewGetSessionRequest(server string, workspaceId WorkspaceId, sessionId Sess
 	return req, nil
 }
 
+// NewUpdateSessionRequest calls the generic UpdateSession builder with application/json body
+func NewUpdateSessionRequest(server string, workspaceId WorkspaceId, sessionId SessionId, body UpdateSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSessionRequestWithBody(server, workspaceId, sessionId, "application/json", bodyReader)
+}
+
+// NewUpdateSessionRequestWithBody generates requests for UpdateSession with any type of body
+func NewUpdateSessionRequestWithBody(server string, workspaceId WorkspaceId, sessionId SessionId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "sessionId", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workspaces/%s/sessions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCancelSessionRequest generates requests for CancelSession
 func NewCancelSessionRequest(server string, workspaceId WorkspaceId, sessionId SessionId) (*http.Request, error) {
 	var err error
@@ -2474,6 +2608,11 @@ type ClientWithResponsesInterface interface {
 	// GetSessionWithResponse request
 	GetSessionWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, reqEditors ...RequestEditorFn) (*GetSessionResponse, error)
 
+	// UpdateSessionWithBodyWithResponse request with any body
+	UpdateSessionWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSessionResponse, error)
+
+	UpdateSessionWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, body UpdateSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSessionResponse, error)
+
 	// CancelSessionWithResponse request
 	CancelSessionWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, reqEditors ...RequestEditorFn) (*CancelSessionResponse, error)
 
@@ -2889,6 +3028,30 @@ func (r GetSessionResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r GetSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UpdateSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Session
+	JSON400      *ErrBadRequest
+	JSON404      *ErrNotFound
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSessionResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -3320,6 +3483,23 @@ func (c *ClientWithResponses) GetSessionWithResponse(ctx context.Context, worksp
 		return nil, err
 	}
 	return ParseGetSessionResponse(rsp)
+}
+
+// UpdateSessionWithBodyWithResponse request with arbitrary body returning *UpdateSessionResponse
+func (c *ClientWithResponses) UpdateSessionWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSessionResponse, error) {
+	rsp, err := c.UpdateSessionWithBody(ctx, workspaceId, sessionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSessionResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateSessionWithResponse(ctx context.Context, workspaceId WorkspaceId, sessionId SessionId, body UpdateSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSessionResponse, error) {
+	rsp, err := c.UpdateSession(ctx, workspaceId, sessionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSessionResponse(rsp)
 }
 
 // CancelSessionWithResponse request returning *CancelSessionResponse
@@ -3941,6 +4121,46 @@ func ParseGetSessionResponse(rsp *http.Response) (*GetSessionResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSessionResponse parses an HTTP response from a UpdateSessionWithResponse call
+func ParseUpdateSessionResponse(rsp *http.Response) (*UpdateSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Session
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrBadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest ErrNotFound

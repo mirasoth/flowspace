@@ -242,7 +242,7 @@ func (e *Executor) executeTask(taskID string) {
 		defer conn.Close()
 
 		resp, promptErr := conn.Prompt(timeoutCtx,
-			BuildPromptBlocks(task.ActionLabel, nil, hints), PromptMeta(hints))
+			BuildPromptBlocks(task.ActionLabel, nil, nil, hints), PromptMeta(hints, nil))
 		if promptErr != nil {
 			if execCtx.Err() != nil {
 				taskErr = errTaskAborted

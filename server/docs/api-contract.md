@@ -38,6 +38,14 @@ no network access.
 - The `Error` envelope illustrates this: `code` (integer) and `message` remain
   unchanged; `error` (stable machine code) and `request_id` were added as
   **optional** fields without changing any existing consumer.
+- Additive additions since the frozen baseline (all optional, no breaking
+  change): `PATCH /v1/workspaces/{workspaceId}/sessions/{sessionId}`
+  (`updateSession` with `SessionUpdate`, initially `name`), the optional
+  `SessionPrompt.references` array (`SessionReference`, `maxItems: 16`), and
+  the `session_updated` SSE event. `SessionCreate.name` remains optional: a
+  default name such as `New Session` is a client convention, not a server
+  requirement. `SessionUpdate` is a partial update with **no** required fields,
+  so new mutable fields can be added without a new operation.
 - Breaking-change guard coverage (deliberately a decidable subset, not a full
   diff engine): deleted paths, deleted operations, newly required request
   fields, removed/retyped schema properties, newly required response fields,
@@ -152,10 +160,16 @@ resource is partitioned by the resolved owner id; `GET /v1/me` echoes it.
 
 `GET .../sessions/{id}/events` and `GET .../tasks/{id}/events` return
 `text/event-stream` with `status`, `delta`, `thinking_step`, `complete`,
-`error`, and `event` payloads. They are long-lived streams, not JSON
-responses: use `EventSource` (browser) or a streaming HTTP reader. The
-generated Go client models them as ordinary HTTP responses and does not
-provide event decoding.
+`error`, and `event` payloads. Session streams additionally emit
+`session_updated` when a session is renamed (manual `updateSession` or the
+server's agent-generated title); its payload is a JSON object with the new
+`name`. Because SSE delivery is best-effort and a generated title arrives
+after the terminal `complete` event, clients MUST treat
+`GET .../sessions/{id}` (or `listSessions`) as authoritative and refresh it
+on `complete` / `session_updated` instead of relying on the event alone.
+They are long-lived streams, not JSON responses: use `EventSource` (browser)
+or a streaming HTTP reader. The generated Go client models them as ordinary
+HTTP responses and does not provide event decoding.
 
 ## 9. Clients
 
@@ -203,11 +217,23 @@ following deliberate deviations (project contract wins over generic ideals):
   (P6)** are adopted: one `Error` envelope, additive optional machine codes,
   and a strict separation between HTTP rejection and asynchronous turn
   failure. `details[]` is not implemented in v1; it can be added optionally.
+  `SessionPrompt.references` is a new optional property, `SessionCreate.name`
+  stays optional, and invalid references/names are ordinary `400` request
+  rejections. Agent title generation is an internal post-turn effect: its
+  failures are logged server-side and never surface as a prompt HTTP error or
+  a turn terminal error. **Recorded conflict:** the ideal "open dimension /
+  free tag" rule is deliberately not applied to `SessionReference.type` —
+  the server must know how to resolve a reference kind, so unknown kinds fail
+  loudly with `400` rather than being silently ignored; new kinds arrive as
+  additive enum values without a new endpoint.
+- **Bounded verbs (P2)** is respected by the session rename: it is a `PATCH`
+  on the canonical session resource, not a `POST .../rename` custom action.
+  The `SessionUpdate` request object is additive and has no required fields.
 - **Cursor-first pagination (P3)** and **request-scoped idempotency (P4)** are
   only partially satisfied (§4, §5) because `/v1` already shipped. They are
   recorded as gaps, not retrofitted as breaking changes.
-- **One operation envelope (P1)**, **bounded verbs (P2)** and **projection as
-  parameter (P7)** describe an end-state the current resource model does not
-  fully implement (sessions and tasks are separate resources with their own
-  event streams; there is no `view` parameter). Any convergence must be
-  additive or wait for `/v2`.
+- **One operation envelope (P1)** and **projection as parameter (P7)**
+  describe an end-state the current resource model does not fully implement
+  (sessions and tasks are separate resources with their own event streams;
+  there is no `view` parameter). Any convergence must be additive or wait for
+  `/v2`.

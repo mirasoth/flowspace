@@ -67,6 +67,10 @@
       <symbol id="i-attach" viewBox="0 0 20 20">
         <path d="M7.6 11.6l4.6-4.6a2.6 2.6 0 0 1 3.7 3.7l-6.7 6.7a4.2 4.2 0 0 1-5.9-5.9l6.6-6.6" />
       </symbol>
+      <symbol id="i-at" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="3.1" />
+        <path d="M13.1 7v3.2c0 1.5.9 2.4 2 2.4s2-1 2-2.4V10a7.1 7.1 0 1 0-2.8 5.7" />
+      </symbol>
       <symbol id="i-send" viewBox="0 0 20 20">
         <path d="M3.4 10.2 17 3.6l-4.3 12.8-3-5.1z" />
         <path d="M9.7 11.3 17 3.6" />
@@ -223,16 +227,30 @@
                 <button id="reopenLink">Reopen session</button>
               </div>
               <div class="composer" id="composer">
+                <div class="mention-panel" id="mentionPanel" hidden></div>
                 <div class="composer-box">
-                  <textarea id="composerInput" rows="2" placeholder="Send a message…"></textarea>
+                  <div class="composer-refs" id="composerRefs" hidden></div>
+                  <textarea
+                    id="composerInput"
+                    rows="2"
+                    placeholder="Ask anything, or type @ to reference a file…"
+                  ></textarea>
                   <div class="composer-bar">
                     <div class="composer-tools">
                       <button class="icon-btn sm" id="attachBtn" title="Attach file">
                         <svg class="ic"><use href="#i-attach" /></svg>
                       </button>
+                      <button
+                        class="icon-btn sm"
+                        id="mentionBtn"
+                        title="Reference a workspace file (@)"
+                        aria-label="Reference a workspace file"
+                      >
+                        <svg class="ic"><use href="#i-at" /></svg>
+                      </button>
                       <span class="kbd-hint"
-                        ><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new
-                        line</span
+                        ><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line
+                        · <kbd>@</kbd> to reference a file</span
                       >
                     </div>
                     <button class="btn btn-primary send-btn" id="sendBtn">

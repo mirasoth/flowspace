@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -52,6 +54,13 @@ func internal(c *gin.Context, err error) {
 }
 
 func badRequest(c *gin.Context, err error) {
+	// Reference validation failures carry a fixed, client-safe reason (never
+	// caller-supplied content), so it is safe to surface verbatim.
+	var refErr *session.InvalidReferenceError
+	if errors.As(err, &refErr) {
+		errJSON(c, http.StatusBadRequest, refErr.Error())
+		return
+	}
 	if domainerr.IsInvalid(err) {
 		errJSON(c, http.StatusBadRequest, "invalid path")
 		return
@@ -341,6 +350,44 @@ func (s *Server) GetSession(c *gin.Context, workspaceId gen.WorkspaceId, session
 	c.JSON(http.StatusOK, ses.ToGen())
 }
 
+// UpdateSession applies a partial update. `name` is the first mutable field;
+// an empty body is a no-op that still returns the current resource so clients
+// can use the same shape for future additive fields.
+func (s *Server) UpdateSession(c *gin.Context, workspaceId gen.WorkspaceId, sessionId gen.SessionId) {
+	ctx := c.Request.Context()
+	owner := auth.OwnerID(c)
+	if _, err := s.svc.Store.GetSession(ctx, owner, string(workspaceId), string(sessionId)); err != nil {
+		notFound(c, err)
+		return
+	}
+	var req gen.SessionUpdate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		errJSON(c, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Name == nil {
+		ses, err := s.svc.Store.GetSession(ctx, owner, string(workspaceId), string(sessionId))
+		if err != nil {
+			notFound(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, ses.ToGen())
+		return
+	}
+	name := strings.TrimSpace(*req.Name)
+	if name == "" || utf8.RuneCountInString(name) > 200 {
+		errJSON(c, http.StatusBadRequest, "name must be 1..200 characters")
+		return
+	}
+	ses, err := s.svc.Store.UpdateSession(ctx, owner, string(workspaceId), string(sessionId), name)
+	if err != nil {
+		notFound(c, err)
+		return
+	}
+	session.PublishSessionUpdated(s.svc.Sessions.Broadcaster(), string(sessionId), name)
+	c.JSON(http.StatusOK, ses)
+}
+
 func (s *Server) DeleteSession(c *gin.Context, workspaceId gen.WorkspaceId, sessionId gen.SessionId) {
 	ctx := c.Request.Context()
 	owner := auth.OwnerID(c)
@@ -377,7 +424,14 @@ func (s *Server) PromptSession(c *gin.Context, workspaceId gen.WorkspaceId, sess
 			images = append(images, session.ImageAttachment{MimeType: img.MimeType, Data: img.Data})
 		}
 	}
-	err = s.svc.Sessions.StartTurn(string(sessionId), rec.WorkspaceID, req.Message, images, session.HintsFromGen(req.Hints))
+	var refs []session.Reference
+	if req.References != nil {
+		for _, ref := range *req.References {
+			refs = append(refs, session.Reference{Type: string(ref.Type), Path: ref.Path})
+		}
+	}
+	err = s.svc.Sessions.StartTurn(string(sessionId), rec.WorkspaceID, req.Message,
+		images, refs, session.HintsFromGen(req.Hints))
 	switch {
 	case domainerr.IsConflict(err):
 		switch {

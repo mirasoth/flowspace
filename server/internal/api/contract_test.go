@@ -451,3 +451,76 @@ func TestContractBaselineFileExists(t *testing.T) {
 		t.Error("frozen baseline must stay at version 0.1.0")
 	}
 }
+
+// TestContractAdditiveSessionCapabilities pins the additive-only shape of the
+// session update and structured-reference capabilities: no existing field may
+// become required and no dedicated rename action may be introduced.
+func TestContractAdditiveSessionCapabilities(t *testing.T) {
+	doc := loadSpec(t, specPath)
+	path := "/v1/workspaces/{workspaceId}/sessions/{sessionId}"
+
+	item := doc.Paths.Value(path)
+	if item == nil {
+		t.Fatalf("path %s is missing", path)
+	}
+	if item.Patch == nil || item.Patch.OperationID != "updateSession" {
+		t.Errorf("%s: updateSession PATCH operation is missing", path)
+	}
+	if item.Post != nil {
+		t.Errorf("%s: rename must not be modelled as a POST action", path)
+	}
+
+	schema := func(name string) *openapi3.Schema {
+		ref, ok := doc.Components.Schemas[name]
+		if !ok || ref.Value == nil {
+			t.Fatalf("schema %s is missing", name)
+		}
+		return ref.Value
+	}
+	hasRequired := func(s *openapi3.Schema, name string) bool {
+		for _, f := range s.Required {
+			if f == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	// SessionCreate.name stays optional: default session names are a client
+	// convention, not a server requirement.
+	if create := schema("SessionCreate"); hasRequired(create, "name") {
+		t.Error("breaking: SessionCreate.name became required")
+	}
+
+	// SessionPrompt.references is optional and bounded; message stays the only
+	// required field.
+	prompt := schema("SessionPrompt")
+	if len(prompt.Required) != 1 || prompt.Required[0] != "message" {
+		t.Errorf("SessionPrompt required fields changed: %v", prompt.Required)
+	}
+	refs := prompt.Properties["references"]
+	if refs == nil || refs.Value == nil {
+		t.Fatal("SessionPrompt.references is missing")
+	}
+	if hasRequired(prompt, "references") {
+		t.Error("breaking: SessionPrompt.references became required")
+	}
+	if !refs.Value.Type.Is("array") || refs.Value.MaxItems == nil || *refs.Value.MaxItems != 16 {
+		t.Errorf("references must be a bounded array (maxItems=16), got type=%v max=%v",
+			refs.Value.Type, refs.Value.MaxItems)
+	}
+	if ref := refs.Value.Items; ref == nil || ref.Ref == "" ||
+		!strings.HasSuffix(ref.Ref, "/SessionReference") {
+		t.Errorf("references must reuse the SessionReference schema, got %v", ref)
+	}
+
+	// Both new schemas exist and SessionUpdate has no required fields (it is a
+	// partial update; future fields are additive).
+	if update := schema("SessionUpdate"); len(update.Required) != 0 {
+		t.Errorf("SessionUpdate must have no required fields, got %v", update.Required)
+	}
+	if reference := schema("SessionReference"); !hasRequired(reference, "type") ||
+		!hasRequired(reference, "path") {
+		t.Errorf("SessionReference must require type and path, got %v", reference.Required)
+	}
+}

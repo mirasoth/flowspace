@@ -319,6 +319,32 @@ paths:
                 $ref: "#/components/schemas/Session"
         "404":
           $ref: "#/components/responses/ErrNotFound"
+    patch:
+      operationId: updateSession
+      summary: Update mutable session fields
+      description: |
+        Partial update of a session. `name` is the first mutable field; the
+        request schema is additive, so future fields can be introduced without
+        a new operation. Omitted fields are left unchanged. An in-flight turn
+        is not affected. A successful rename is also published on the session
+        event stream as `session_updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/ErrBadRequest"
+        "404":
+          $ref: "#/components/responses/ErrNotFound"
     delete:
       operationId: deleteSession
       summary: |
@@ -372,7 +398,10 @@ paths:
       description: |
         Emits `delta`, `thinking_step`, `status` while a turn runs, then a
         terminal `complete` or `error` event. After a completed turn, the
-        first connection replays the last reply once.
+        first connection replays the last reply once. A session rename
+        (manual or agent-generated) emits an additional `session_updated`
+        event whose payload is a JSON object with the new `name`. Clients
+        should also treat `GET .../sessions/{sessionId}` as authoritative.
       responses:
         "200":
           description: SSE event stream
@@ -811,6 +840,42 @@ components:
           type: string
           maxLength: 200
 
+    SessionUpdate:
+      type: object
+      description: |
+        Mutable session fields. All properties are optional; omitted fields are
+        left unchanged. Additional properties may be introduced additively.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    SessionReference:
+      type: object
+      description: |
+        A structured reference attached to a prompt, resolved and rendered by
+        the server into the agent's context. Reference kinds are additive:
+        new enum values may be introduced without a new operation. The server
+        rejects kinds it cannot resolve with 400 so a client fails loudly
+        rather than silently losing a reference.
+      required: [type, path]
+      properties:
+        type:
+          type: string
+          enum: [workspace_file]
+          description: |
+            Reference kind. `workspace_file` points at a path inside the
+            workspace file tree.
+        path:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: |
+            For `workspace_file`: a workspace-relative path. Absolute paths,
+            `..` traversal, engine-private `.workspace/` keys and NUL bytes are
+            rejected.
+
     SessionList:
       type: object
       required: [sessions]
@@ -839,6 +904,17 @@ components:
               data:
                 type: string
                 description: base64-encoded image bytes
+        references:
+          type: array
+          maxItems: 16
+          description: |
+            Optional structured references (for example workspace files picked
+            with `@` in a client). The server validates each path, renders the
+            references into the prompt text, and passes the structured list in
+            the ACP request `_meta` under `flowspace.references`. Duplicates
+            are removed; invalid paths or unknown kinds fail with 400.
+          items:
+            $ref: "#/components/schemas/SessionReference"
         hints:
           $ref: "#/components/schemas/TurnHints"
 

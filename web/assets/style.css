@@ -2486,3 +2486,263 @@ kbd {
 .sc-status.resolved i {
   background: #b8c2b0;
 }
+
+/* ============================================================================
+ * Start-working welcome state + composer references (@)
+ * ==========================================================================*/
+
+/* Disabled conversation actions in the zero-session welcome state. */
+.conv-actions .btn:disabled,
+.conv-actions .icon-btn:disabled,
+.composer-tools .icon-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.welcome-thread {
+  margin: auto;
+  max-width: 440px;
+  text-align: center;
+  padding: 34px 26px 30px;
+  animation: welcome-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.welcome-thread.compact {
+  padding: 18px 20px 14px;
+}
+@keyframes welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.wt-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  color: var(--slime-dark);
+  background: linear-gradient(145deg, var(--lemon-soft), var(--slime-soft));
+  border: 1px solid #dce9c2;
+  box-shadow: 0 10px 26px rgba(95, 168, 44, 0.13);
+}
+.wt-icon .ic {
+  width: 24px;
+  height: 24px;
+}
+.welcome-thread h2 {
+  margin: 0 0 9px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+.welcome-thread.compact h2 {
+  font-size: 17px;
+}
+.welcome-thread p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+.welcome-thread kbd {
+  margin: 0 2px;
+}
+.wt-hints {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.wt-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--ink-2);
+  box-shadow: var(--shadow-sm);
+}
+.wt-hints .ic {
+  width: 13px;
+  height: 13px;
+  color: var(--slime-dark);
+}
+.title-flash {
+  animation: title-flash 0.9s ease-out;
+}
+@keyframes title-flash {
+  0% {
+    background: var(--lemon);
+    box-shadow: 0 0 0 5px var(--lemon);
+  }
+  100% {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Composer is the anchor for the floating @ picker. */
+.composer {
+  position: relative;
+}
+.composer-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid #d9e7c2;
+  border-radius: 7px;
+  background: var(--slime-soft);
+  color: var(--slime-dark);
+  font-size: 11px;
+  line-height: 1.3;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
+}
+.ref-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.ref-chip .ic {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.ref-chip .ref-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-chip button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+  color: var(--ink-3);
+}
+.ref-chip button:hover {
+  background: rgba(74, 135, 32, 0.12);
+  color: var(--slime-dark);
+}
+.ref-chip button .ic {
+  width: 10px;
+  height: 10px;
+}
+
+.mention-panel {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(100% - 8px);
+  z-index: 40;
+  max-height: 264px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: mention-in 0.14s ease-out both;
+}
+@keyframes mention-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mention-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 7px;
+  font: 10px var(--mono);
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.mention-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--ink);
+}
+.mention-item.is-active,
+.mention-item:hover {
+  background: var(--slime-soft);
+}
+.mention-item .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ink-3);
+}
+.mention-item.is-active .ic {
+  color: var(--slime-dark);
+}
+.mention-item .mi-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.mention-item .mi-dir {
+  font: 10px var(--mono);
+  color: var(--ink-3);
+  flex: none;
+}
+.mention-empty {
+  padding: 12px 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .kbd-hint {
+    display: none;
+  }
+  .welcome-thread {
+    padding: 24px 16px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-thread,
+  .mention-panel,
+  .ref-chip,
+  .title-flash {
+    animation: none;
+    transition: none;
+  }
+}

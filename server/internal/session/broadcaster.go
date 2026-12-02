@@ -1,17 +1,46 @@
 package session
 
 import (
+	"encoding/json"
 	"sync"
 
 	"github.com/google/uuid"
 )
 
 // Event is one Server-Sent Event payload. The Type vocabulary
-// ("delta"/"thinking_step"/"status"/"complete"/"error") is the flowspace
-// client contract.
+// ("delta"/"thinking_step"/"status"/"complete"/"error"/"session_updated")
+// is the flowspace client contract. All payloads are strings; structured
+// payloads are JSON-encoded strings so the SSE transport can quote them once.
 type Event struct {
 	Type string
 	Data interface{}
+}
+
+// SessionUpdatedPayload is the `session_updated` event payload. Clients must
+// still treat the session resource as authoritative: SSE delivery is
+// best-effort and a generated title arrives after the terminal `complete`.
+type SessionUpdatedPayload struct {
+	Name string `json:"name"`
+}
+
+// MarshalSessionUpdatedPayload renders the JSON payload for a rename event.
+func MarshalSessionUpdatedPayload(name string) string {
+	b, err := json.Marshal(SessionUpdatedPayload{Name: name})
+	if err != nil {
+		// A single string field cannot fail to marshal; keep the shape valid.
+		return `{"name":""}`
+	}
+	return string(b)
+}
+
+// PublishSessionUpdated broadcasts a rename to the session's SSE subscribers.
+// Both the manual PATCH path and the automatic title generator use it so the
+// event shape has one owner.
+func PublishSessionUpdated(b *Broadcaster, sessionID, name string) {
+	b.Broadcast(sessionID, Event{
+		Type: "session_updated",
+		Data: MarshalSessionUpdatedPayload(name),
+	})
 }
 
 // Broadcaster is a generic, string-keyed pub/sub fan-out for SSE-style
