@@ -1131,26 +1131,37 @@ kbd {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
   padding-bottom: 4px;
 }
-.file-toolbar {
+.file-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* compact single-row toolbar: breadcrumb + controls */
+.file-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 11px 14px;
+  gap: 10px;
+  padding: 8px 14px;
   flex: none;
-  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
 }
 .breadcrumb {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 12px;
   color: var(--ink-3);
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .breadcrumb:hover strong {
   color: var(--slime-dark);
@@ -1161,9 +1172,10 @@ kbd {
   transition: color 0.16s;
 }
 .breadcrumb .ic {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   color: var(--slime-dark);
+  flex: none;
 }
 .bc-sep {
   color: #c9d2be;
@@ -1171,90 +1183,49 @@ kbd {
 .file-controls {
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex: none;
 }
 .path-input {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  min-width: 200px;
+  gap: 6px;
+  height: 30px;
+  min-width: 160px;
+  max-width: 220px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 0 10px;
-  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 0 9px;
+  background: #fff;
   color: var(--ink-3);
   transition: all 0.16s;
 }
 .path-input:focus-within {
   border-color: #b9d68e;
-  background: #fff;
   box-shadow: 0 0 0 3px rgba(95, 168, 44, 0.1);
 }
 .path-input .ic {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 .path-input input {
   flex: 1;
   border: none;
   background: transparent;
-  font: 11.5px var(--mono);
+  font: 11px var(--mono);
   min-width: 0;
 }
-.dropzone {
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.62);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  text-align: center;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: all 0.18s;
-  flex: none;
-}
-.dropzone:hover {
-  border-color: #c9dc9c;
-  background: var(--lemon-soft);
-}
-.dropzone.is-drag {
-  border-color: var(--slime);
-  background: var(--lemon-soft);
-  box-shadow: 0 0 0 4px rgba(95, 168, 44, 0.1);
-  transform: scale(1.004);
-}
-.dz-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--slime-soft);
-  color: var(--slime-dark);
-  display: grid;
-  place-items: center;
-  margin-bottom: 3px;
-}
-.dz-icon .ic {
-  width: 17px;
-  height: 17px;
-}
-.dropzone strong {
-  font-size: 13px;
-  color: var(--ink);
-  font-weight: 620;
-}
-.dropzone span {
-  font-size: 11.5px;
+.file-controls .icon-btn {
+  height: 30px;
+  width: 30px;
 }
 .file-table {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  flex: none;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  position: relative;
 }
 .ft-head,
 .ft-row {
@@ -1273,6 +1244,9 @@ kbd {
   letter-spacing: 0.1em;
   color: var(--ink-3);
   text-transform: uppercase;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 .ft-head .ft-col {
   display: flex;
@@ -1489,6 +1463,9 @@ kbd {
   background: var(--surface-2);
   font: 10.5px var(--mono);
   color: var(--ink-3);
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
 }
 .ft-foot span:first-child {
   flex: none;
@@ -2073,6 +2050,11 @@ kbd {
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* Assistant/error bubbles render markdown HTML, so reset whitespace handling. */
+.msg.assistant .bubble,
+.msg.error .bubble {
+  white-space: normal;
+}
 .msg.error .bubble {
   background: var(--danger-soft);
   border-color: #f0d6d2;
@@ -2254,6 +2236,32 @@ kbd {
   background: var(--lemon-soft);
   box-shadow: inset 0 0 0 2px var(--slime);
 }
+/* drop overlay — covers the file table when external files are dragged over */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(245, 247, 241, 0.92);
+  backdrop-filter: blur(2px);
+  border: 2px dashed var(--slime);
+  border-radius: 0;
+  color: var(--slime-dark);
+  text-align: center;
+}
+.drop-overlay .ic {
+  width: 28px;
+  height: 28px;
+}
+.drop-overlay strong {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+}
 .drag-badge {
   position: fixed;
   z-index: 99;
@@ -2271,4 +2279,210 @@ kbd {
 /* keep the sortable MODIFIED header aligned with the other column buttons */
 .ft-head button.ft-col.mod {
   color: inherit;
+}
+
+/* ============================================================================
+ * Markdown rendering inside assistant / error bubbles
+ * ==========================================================================*/
+.msg.assistant .bubble,
+.msg.error .bubble {
+  /* markdown controls its own spacing; collapse top/bottom margins so the
+     bubble padding still reads as the message container. */
+}
+.msg.assistant .bubble > *:first-child,
+.msg.error .bubble > *:first-child {
+  margin-top: 0;
+}
+.msg.assistant .bubble > *:last-child,
+.msg.error .bubble > *:last-child {
+  margin-bottom: 0;
+}
+.md-p {
+  margin: 0 0 10px;
+  line-height: 1.65;
+}
+.md-p:last-child {
+  margin-bottom: 0;
+}
+.md-h {
+  margin: 14px 0 8px;
+  font-weight: 660;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.md-h:first-child {
+  margin-top: 0;
+}
+.md-h1 {
+  font-size: 17px;
+}
+.md-h2 {
+  font-size: 15.5px;
+}
+.md-h3 {
+  font-size: 14px;
+}
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: 13px;
+}
+.md-hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+}
+.md-ul,
+.md-ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.md-ul {
+  list-style: disc;
+}
+.md-ol {
+  list-style: decimal;
+}
+.md-li {
+  margin: 3px 0;
+  line-height: 1.6;
+}
+.md-li::marker {
+  color: var(--ink-3);
+}
+.md-task {
+  list-style: none;
+  padding-left: 4px;
+}
+.md-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.md-task-box {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--slime-dark);
+  background: #fff;
+}
+.md-task-item.is-done .md-task-box {
+  background: var(--slime-soft);
+  border-color: var(--slime);
+}
+.md-task-item.is-done > span:last-child {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.md-quote {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--lemon);
+  background: var(--surface-2);
+  border-radius: 0 6px 6px 0;
+  color: var(--ink-2);
+  font-style: italic;
+}
+.md-code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: #eef1e8;
+  color: #3f4c3b;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.md-pre {
+  margin: 0 0 10px;
+  padding: 11px 13px;
+  background: #f7f9f3;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+  font: 12px/1.6 var(--mono);
+  color: #3f4c3b;
+}
+.md-pre code {
+  font-family: var(--mono);
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  white-space: pre;
+}
+.msg.assistant .bubble a,
+.msg.error .bubble a {
+  color: var(--slime-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.msg.assistant .bubble a:hover,
+.msg.error .bubble a:hover {
+  color: var(--slime);
+}
+.msg.assistant .bubble strong,
+.msg.error .bubble strong {
+  font-weight: 660;
+  color: var(--ink);
+}
+.msg.assistant .bubble em,
+.msg.error .bubble em {
+  font-style: italic;
+}
+
+/* ============================================================================
+ * Tabbar search (session search moved into the tab row)
+ * ==========================================================================*/
+.tabbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.tabbar-search {
+  width: 220px;
+  height: 32px;
+}
+.tabbar-search input {
+  font-size: 12.5px;
+}
+
+/* ============================================================================
+ * Simplified session card status (compact dot + label, no pill chrome)
+ * ==========================================================================*/
+.sc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 10.5px var(--mono);
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+.sc-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex: none;
+}
+.sc-status.idle i {
+  background: #b8c2b0;
+}
+.sc-status.active i,
+.sc-status.running i {
+  background: var(--slime);
+  box-shadow: 0 0 0 3px var(--slime-soft);
+}
+.sc-status.failed i {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+.sc-status.resolved i {
+  background: #b8c2b0;
 }

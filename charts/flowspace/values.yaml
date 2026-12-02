@@ -42,6 +42,9 @@ securityContext:
 service:
   type: ClusterIP
   port: 8620
+  # When type=NodePort, expose the API on this node port (30000-32767).
+  # Leave empty to auto-assign.
+  nodePort: ""
 
 ingress:
   enabled: false
@@ -341,6 +344,13 @@ web:
   service:
     type: ClusterIP
     port: 80
+    # When type=NodePort, expose the web UI on this node port (30000-32767).
+    nodePort: ""
+  # Override the UI's API base. When non-empty, a ConfigMap replaces the
+  # default config.js with window.FLOWSPACE_API_BASE = '<value>'. Use this
+  # when the UI and API are served on different origins/ports.
+  config:
+    apiBase: ""
   # The nginx image runs as root by default (port 80). Override with a
   # non-root image if your cluster enforces Pod Security Standards.
   podSecurityContext: {}

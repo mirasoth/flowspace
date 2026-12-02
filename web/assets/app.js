@@ -48,6 +48,174 @@
   }
 
   // --------------------------------------------------------------------------
+  // Markdown rendering (build-less, dependency-free)
+  // --------------------------------------------------------------------------
+  // A compact, safe renderer for agent responses: headings, bold/italic/strike,
+  // inline `code`, fenced ```code blocks```, ordered/unordered lists, task lists,
+  // blockquotes, links, hr, and paragraphs. All literal text is HTML-escaped;
+  // links are sanitized to http(s) only and forced to open in a new tab.
+  function mdEscape(s) {
+    return String(s == null ? '' : s).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  }
+  function mdInline(text) {
+    // escape first, then apply inline transformations on the escaped text.
+    let t = mdEscape(text);
+    // inline code: `...` (do first so its contents stay literal)
+    t = t.replace(/`([^`]+)`/g, (_, c) => `<code class="md-code">${c}</code>`);
+    // bold **...** or __...__
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(
+      /__([^_]+)__/g,
+      '<strong>$1</strong>',
+    );
+    // italic *...* or _..._
+    t = t.replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>').replace(
+      /(^|[^_])_([^_\s][^_]*?)_/g,
+      '$1<em>$2</em>',
+    );
+    // strikethrough ~~...~~
+    t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    // links [text](url) — sanitize to http(s) only
+    t = t.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
+    );
+    return t;
+  }
+  function renderMarkdown(src) {
+    const raw = String(src == null ? '' : src);
+    if (!raw.trim()) return '';
+    const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    let listType = null; // 'ul' | 'ol' | null
+    const closeList = () => {
+      if (listType) {
+        out.push(`</${listType}>`);
+        listType = null;
+      }
+    };
+    while (i < lines.length) {
+      let line = lines[i];
+      // fenced code block ```lang ...
+      const fence = line.match(/^```(\w*)\s*$/);
+      if (fence) {
+        closeList();
+        const lang = fence[1] || '';
+        const buf = [];
+        i++;
+        while (i < lines.length && !/^```\s*$/.test(lines[i])) {
+          buf.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++; // skip closing fence
+        out.push(
+          `<pre class="md-pre"${lang ? ` data-lang="${mdEscape(lang)}"` : ''}><code>${mdEscape(
+            buf.join('\n'),
+          )}</code></pre>`,
+        );
+        continue;
+      }
+      // blank line
+      if (/^\s*$/.test(line)) {
+        closeList();
+        i++;
+        continue;
+      }
+      // heading
+      const h = line.match(/^(#{1,6})\s+(.*)$/);
+      if (h) {
+        closeList();
+        const lvl = h[1].length;
+        out.push(`<h${lvl} class="md-h md-h${lvl}">${mdInline(h[2])}</h${lvl}>`);
+        i++;
+        continue;
+      }
+      // hr
+      if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+        closeList();
+        out.push('<hr class="md-hr" />');
+        i++;
+        continue;
+      }
+      // blockquote
+      if (/^\s*>\s?/.test(line)) {
+        closeList();
+        const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          buf.push(lines[i].replace(/^\s*>\s?/, ''));
+          i++;
+        }
+        out.push(`<blockquote class="md-quote">${mdInline(buf.join(' '))}</blockquote>`);
+        continue;
+      }
+      // task list item
+      const task = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/);
+      if (task) {
+        if (listType !== 'ul') {
+          closeList();
+          out.push('<ul class="md-ul md-task">');
+          listType = 'ul';
+        }
+        const done = task[1].toLowerCase() === 'x';
+        out.push(
+          `<li class="md-li md-task-item${done ? ' is-done' : ''}"><span class="md-task-box">${
+            done ? '✓' : ''
+          }</span><span>${mdInline(task[2])}</span></li>`,
+        );
+        i++;
+        continue;
+      }
+      // unordered list item
+      const ul = line.match(/^\s*[-*+]\s+(.*)$/);
+      if (ul) {
+        if (listType !== 'ul') {
+          closeList();
+          out.push('<ul class="md-ul">');
+          listType = 'ul';
+        }
+        out.push(`<li class="md-li">${mdInline(ul[1])}</li>`);
+        i++;
+        continue;
+      }
+      // ordered list item
+      const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+      if (ol) {
+        if (listType !== 'ol') {
+          closeList();
+          out.push('<ol class="md-ol">');
+          listType = 'ol';
+        }
+        out.push(`<li class="md-li">${mdInline(ol[1])}</li>`);
+        i++;
+        continue;
+      }
+      // paragraph (gather consecutive non-blank, non-special lines)
+      closeList();
+      const buf = [line];
+      i++;
+      while (
+        i < lines.length &&
+        !/^\s*$/.test(lines[i]) &&
+        !/^```/.test(lines[i]) &&
+        !/^(#{1,6})\s+/.test(lines[i]) &&
+        !/^\s*([-*_])\1{2,}\s*$/.test(lines[i]) &&
+        !/^\s*>\s?/.test(lines[i]) &&
+        !/^\s*[-*+]\s+/.test(lines[i]) &&
+        !/^\s*\d+\.\s+/.test(lines[i])
+      ) {
+        buf.push(lines[i]);
+        i++;
+      }
+      out.push(`<p class="md-p">${mdInline(buf.join(' '))}</p>`);
+    }
+    closeList();
+    return out.join('\n');
+  }
+
+  // --------------------------------------------------------------------------
   // API layer
   // --------------------------------------------------------------------------
   // API base resolution: config.js -> <body data-api-base> -> '/v1'.
@@ -439,12 +607,7 @@
 
   function filteredSessions() {
     const q = state.search.trim().toLowerCase();
-    return state.sessions.filter((s) => {
-      const matchFilter =
-        state.filter === 'all' ||
-        (state.filter === 'active' ? s.status === 'running' : s.status === 'idle');
-      return matchFilter && (s.name || s.id).toLowerCase().includes(q);
-    });
+    return state.sessions.filter((s) => (s.name || s.id).toLowerCase().includes(q));
   }
   function renderSessions() {
     const list = filteredSessions();
@@ -454,26 +617,28 @@
             (s) => `
       <button class="session-card ${s.id === state.activeSession ? 'is-active' : ''}" data-id="${esc(s.id)}">
         <span class="sc-top"><strong>${esc(s.name || s.id)}</strong><span class="sc-time">${esc(fmtTime(s.lastUsedAt || s.createdAt))}</span></span>
-        <span class="sc-preview">${isResolved(s.id) ? 'Resolved · transcript is read-only' : 'Open to view the conversation'}</span>
+        <span class="sc-preview">${isResolved(s.id) ? 'Resolved · read-only' : 'Open to view the conversation'}</span>
         <span class="sc-bottom">
-          <span class="status-pill mini ${statusClass(s)}"><i></i> ${esc(statusLabel(s))}</span>
-          <span class="sc-msg">session</span>
+          <span class="sc-status ${statusClass(s)}"><i></i>${esc(statusLabel(s))}</span>
         </span>
       </button>`,
           )
           .join('')
-      : `<div class="empty-mini">${state.sessions.length ? 'No sessions match this filter.' : 'No sessions yet — create one to start working.'}</div>`;
+      : `<div class="empty-mini">${state.sessions.length ? 'No sessions match your search.' : 'No sessions yet — create one to start working.'}</div>`;
   }
 
   function msgHtml(m) {
     const isUser = m.role === 'user';
     const cls = m.role === 'error' ? 'msg error' : isUser ? 'msg user' : 'msg assistant';
     const who = m.role === 'error' ? 'error' : isUser ? 'You' : 'flowspace';
+    // User messages stay plain text (escaped). Assistant/error responses are
+    // rendered as markdown so headings, lists, code blocks, etc. display.
+    const body = isUser ? esc(m.content) : renderMarkdown(m.content);
     return `<div class="${cls}">
       ${isUser ? '' : `<div class="msg-avatar">${m.role === 'error' ? '!' : 'FS'}</div>`}
       <div class="msg-body">
         <div class="msg-meta"><strong>${who}</strong><span>${esc(fmtTime(m.createdAt))}</span></div>
-        <div class="bubble">${esc(m.content)}</div>
+        <div class="bubble">${body}</div>
       </div>
     </div>`;
   }
@@ -577,10 +742,6 @@
       : 'Create a workspace to get started';
     $('#segSessionsCount').textContent = n;
     $('#segFilesCount').textContent = state.files.length;
-    $('#tabMeta').textContent =
-      state.tab === 'sessions'
-        ? `${n} sessions · ${state.sessions.filter((s) => s.status === 'idle').length} idle`
-        : `${state.files.length} items · ${fmtSize(bytesUsed())}`;
     $('#primaryAction').innerHTML = !w
       ? `${icon('plus')} New workspace`
       : state.tab === 'sessions'
@@ -605,6 +766,9 @@
     });
     $('#view-sessions').classList.toggle('is-hidden', tab !== 'sessions');
     $('#view-files').classList.toggle('is-hidden', tab !== 'files');
+    // The session search lives in the tabbar row now; only show it on sessions.
+    const tbs = $('#tabbarSessionSearch');
+    if (tbs) tbs.hidden = tab !== 'sessions';
     const v = tab === 'sessions' ? $('#view-sessions') : $('#view-files');
     v.classList.remove('view-enter');
     void v.offsetWidth;
@@ -771,7 +935,10 @@
       thread.appendChild(div);
     }
     state.pendingDelta += String(text);
-    $('.bubble', div).textContent = state.pendingDelta;
+    // Render the accumulated delta as markdown so formatting appears live.
+    // Falls back to escaped text if rendering yields nothing usable.
+    const rendered = renderMarkdown(state.pendingDelta);
+    $('.bubble', div).innerHTML = rendered || esc(state.pendingDelta);
     thread.scrollTop = thread.scrollHeight;
   }
   function showThinking(text) {
@@ -1665,13 +1832,6 @@
     state.search = e.target.value;
     renderSessions();
   });
-  $('#filterChips').addEventListener('click', (e) => {
-    const c = e.target.closest('.chip');
-    if (!c) return;
-    state.filter = c.dataset.filter;
-    $$('#filterChips .chip').forEach((x) => x.classList.toggle('is-active', x === c));
-    renderSessions();
-  });
   $('#addSessionBtn').onclick = newSession;
   $('#newSessionFoot').onclick = newSession;
 
@@ -1745,26 +1905,42 @@
     enqueueUploads(e.target.files);
     e.target.value = '';
   });
-  const dz = $('#dropzone');
-  dz.onclick = () => $('#fileInput').click();
-  // The dropzone is an upload target only; internal row drags (moves) pass
-  // through without the misleading highlight.
-  ['dragenter', 'dragover'].forEach((t) =>
-    dz.addEventListener(t, (e) => {
-      if (!isExternalDrag(e)) return;
-      e.preventDefault();
-      dz.classList.add('is-drag');
-    }),
-  );
-  ['dragleave', 'drop'].forEach((t) =>
-    dz.addEventListener(t, (e) => {
-      if (!isExternalDrag(e)) return;
-      e.preventDefault();
-      dz.classList.remove('is-drag');
-    }),
-  );
-  dz.addEventListener('drop', (e) => {
-    if (isExternalDrag(e)) enqueueUploads(e.dataTransfer.files);
+  // ----- drag-drop upload onto the file table -------------------------------
+  // The file table itself acts as the drop zone. When external files are
+  // dragged over the table (but not over a specific folder row), a drop
+  // overlay appears prompting "Drop to upload into this folder". Row-level
+  // highlighting for folder-targeted uploads is handled by the fileRows
+  // dragover listener below.
+  const fdz = $('#fileDropZone');
+  const dropOverlay = $('#dropOverlay');
+  let dragDepth = 0;
+  fdz.addEventListener('dragenter', (e) => {
+    if (!isExternalDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    // Only show the overlay if not hovering directly over a file row —
+    // row-level highlights handle folder-targeted drops.
+    if (!e.target.closest('.ft-row')) dropOverlay.hidden = false;
+  });
+  fdz.addEventListener('dragover', (e) => {
+    if (!isExternalDrag(e)) return;
+    e.preventDefault();
+  });
+  fdz.addEventListener('dragleave', (e) => {
+    if (!isExternalDrag(e)) return;
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth > 0) return;
+    dropOverlay.hidden = true;
+  });
+  fdz.addEventListener('drop', (e) => {
+    if (!isExternalDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.hidden = true;
+    // If the drop target is a folder row, the fileRows drop handler will
+    // route the upload into that folder. Only enqueue here for non-row drops.
+    if (!e.target.closest('.ft-row')) enqueueUploads(e.dataTransfer.files);
   });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());

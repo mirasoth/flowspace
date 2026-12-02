@@ -12,7 +12,9 @@ Reads ~/.flowjet/config/{nano.yml,soothe.yml} and writes a gitignored (and
   * fills every ${VAR} placeholder referenced by those files from the current
     shell environment (real API keys stay out of git and out of chart packages),
   * pins the locally-built flowspace-server:local image and the cached
-    dependency images for a colima/k3s docker-runtime cluster.
+    dependency images for a colima/k3s docker-runtime cluster,
+  * sets the API and web Services to NodePort (30820 / 30821) so they are
+    reachable from the Tailscale LAN without port-forwarding.
 
 The generated values.local.yaml contains real API keys — it is gitignored AND
 excluded by charts/flowspace/.helmignore. Never commit or package it.
@@ -130,6 +132,27 @@ def main() -> None:
             "tag": "local",
             "pullPolicy": "IfNotPresent",
         },
+        # NodePort so the API is reachable from the Tailscale LAN without
+        # port-forwarding. 30820 = API (→8620), 30821 = web (→80).
+        "service": {
+            "type": "NodePort",
+            "nodePort": 30820,
+        },
+        # Allow browser origins from the Tailscale LAN. The server rejects
+        # wildcard CORS; list exact origins. Covers both NodePort and
+        # port-forward access patterns.
+        "config": {
+            "corsAllowedOrigins": ",".join([
+                "http://100.87.164.89:8080",
+                "http://100.87.164.89:8620",
+                "http://100.87.164.89:30821",
+                "http://100.87.164.89:30820",
+                "http://localhost:8080",
+                "http://127.0.0.1:8080",
+                "http://localhost:8620",
+                "http://127.0.0.1:8620",
+            ]),
+        },
         "postgresql": {
             "image": {
                 "repository": "registry.cn-hangzhou.aliyuncs.com/lacogito/pgvector",
@@ -165,6 +188,16 @@ def main() -> None:
                 "repository": "flowspace-web",
                 "tag": "local",
                 "pullPolicy": "IfNotPresent",
+            },
+            "service": {
+                "type": "NodePort",
+                "nodePort": 30821,
+            },
+            # Point the UI at the API server's Tailscale-reachable URL.
+            # The UI and API are on different ports (8080 vs 8620 via
+            # port-forward), so the browser needs an explicit API base.
+            "config": {
+                "apiBase": "http://100.87.164.89:8620/v1",
             },
         },
     }

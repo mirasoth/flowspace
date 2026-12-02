@@ -173,7 +173,12 @@
               Files <span class="seg-count" id="segFilesCount">3</span>
             </button>
           </div>
-          <div class="tabbar-meta" id="tabMeta">2 sessions · 2 idle</div>
+          <div class="tabbar-tools">
+            <label class="search tabbar-search" id="tabbarSessionSearch" hidden
+              ><svg class="ic"><use href="#i-search" /></svg
+              ><input id="sessionSearch" placeholder="Search sessions…"
+            /></label>
+          </div>
         </div>
 
         <!-- ----- sessions view ----- -->
@@ -185,17 +190,6 @@
                 <button class="icon-btn sm" id="addSessionBtn" title="New session">
                   <svg class="ic"><use href="#i-plus" /></svg>
                 </button>
-              </div>
-              <div class="panel-tools">
-                <label class="search"
-                  ><svg class="ic"><use href="#i-search" /></svg
-                  ><input id="sessionSearch" placeholder="Search sessions…"
-                /></label>
-                <div class="chips" id="filterChips">
-                  <button class="chip is-active" data-filter="all">All</button>
-                  <button class="chip" data-filter="active">Active</button>
-                  <button class="chip" data-filter="idle">Idle</button>
-                </div>
               </div>
               <div class="session-list" id="sessionList"></div>
               <button class="panel-foot-btn" id="newSessionFoot">
@@ -252,73 +246,75 @@
         </section>
 
         <!-- ----- files view ----- -->
+        <!-- ----- files view ----- -->
         <section class="view is-hidden" id="view-files">
           <div class="files-wrap">
-            <div class="panel file-toolbar">
-              <div class="breadcrumb" id="breadcrumb" title="Back to workspace root"></div>
-              <div class="file-controls">
-                <label class="path-input"
-                  ><svg class="ic"><use href="#i-folder" /></svg
-                  ><input id="pathInput" placeholder="path/to/file or folder"
-                /></label>
-                <button class="btn btn-primary" id="uploadBtn">
-                  <svg class="ic"><use href="#i-upload" /></svg> Upload
-                </button>
-                <button class="btn btn-secondary" id="newFolderBtn">
-                  <svg class="ic"><use href="#i-plus" /></svg> New folder
-                </button>
-                <button class="icon-btn" id="filesMore" data-pop title="More">
-                  <svg class="ic"><use href="#i-more" /></svg>
-                </button>
-                <input type="file" id="fileInput" multiple hidden />
-              </div>
-            </div>
-
-            <div class="dropzone" id="dropzone">
-              <div class="dz-icon">
-                <svg class="ic"><use href="#i-upload" /></svg>
-              </div>
-              <strong>Drop files here to upload into the current folder</strong>
-              <span>or click to browse · PDF, images, code, up to 100 MB</span>
-            </div>
-
-            <div class="panel file-table">
-              <div class="ft-head">
-                <label class="ft-check" title="Select all"
-                  ><input type="checkbox" id="selectAll" /><span class="ft-check-box"></span
-                ></label>
-                <button class="ft-col name" data-sort="name">
-                  NAME <span class="sort-caret">↕</span>
-                </button>
-                <button class="ft-col size" data-sort="size">
-                  SIZE <span class="sort-caret">↕</span>
-                </button>
-                <button class="ft-col mod" data-sort="mod">
-                  MODIFIED <span class="sort-caret">↕</span>
-                </button>
-                <div class="ft-col actions">ACTIONS</div>
-              </div>
-              <div id="fileRows"></div>
-              <div class="selection-bar" id="selectionBar" hidden>
-                <span class="sel-count" id="selCount">0 selected</span>
-                <div class="sel-actions">
-                  <button class="btn btn-secondary sm" id="selMove">
-                    <svg class="ic"><use href="#i-move" /></svg> Move
+            <div class="panel file-panel">
+              <!-- compact toolbar: breadcrumb + search/path + actions in one row -->
+              <div class="file-bar">
+                <div class="breadcrumb" id="breadcrumb" title="Back to workspace root"></div>
+                <div class="file-controls">
+                  <label class="path-input"
+                    ><svg class="ic"><use href="#i-search" /></svg
+                    ><input id="pathInput" placeholder="Search or path…"
+                  /></label>
+                  <button class="icon-btn" id="uploadBtn" title="Upload files">
+                    <svg class="ic"><use href="#i-upload" /></svg>
                   </button>
-                  <button class="btn btn-secondary sm" id="selDownload">
-                    <svg class="ic"><use href="#i-download" /></svg> Download
+                  <button class="icon-btn" id="newFolderBtn" title="New folder">
+                    <svg class="ic"><use href="#i-plus" /></svg>
                   </button>
-                  <button class="btn btn-secondary sm danger" id="selDelete">
-                    <svg class="ic"><use href="#i-trash" /></svg> Delete
+                  <button class="icon-btn" id="filesMore" data-pop title="More">
+                    <svg class="ic"><use href="#i-more" /></svg>
                   </button>
-                  <button class="icon-btn sm" id="selClear" title="Clear selection">
-                    <svg class="ic"><use href="#i-x" /></svg>
-                  </button>
+                  <input type="file" id="fileInput" multiple hidden />
                 </div>
               </div>
-              <div class="ft-foot">
-                <span id="fileSummary">3 items · 3.4 MB</span
-                ><span id="fileFootPath">/flowxje/data/workspaces/…</span>
+
+              <!-- file table with integrated drop zone -->
+              <div class="file-table" id="fileDropZone">
+                <div class="ft-head">
+                  <label class="ft-check" title="Select all"
+                    ><input type="checkbox" id="selectAll" /><span class="ft-check-box"></span
+                  ></label>
+                  <button class="ft-col name" data-sort="name">
+                    NAME <span class="sort-caret">↕</span>
+                  </button>
+                  <button class="ft-col size" data-sort="size">
+                    SIZE <span class="sort-caret">↕</span>
+                  </button>
+                  <button class="ft-col mod" data-sort="mod">
+                    MODIFIED <span class="sort-caret">↕</span>
+                  </button>
+                  <div class="ft-col actions">ACTIONS</div>
+                </div>
+                <div id="fileRows"></div>
+                <div class="selection-bar" id="selectionBar" hidden>
+                  <span class="sel-count" id="selCount">0 selected</span>
+                  <div class="sel-actions">
+                    <button class="btn btn-secondary sm" id="selMove">
+                      <svg class="ic"><use href="#i-move" /></svg> Move
+                    </button>
+                    <button class="btn btn-secondary sm" id="selDownload">
+                      <svg class="ic"><use href="#i-download" /></svg> Download
+                    </button>
+                    <button class="btn btn-secondary sm danger" id="selDelete">
+                      <svg class="ic"><use href="#i-trash" /></svg> Delete
+                    </button>
+                    <button class="icon-btn sm" id="selClear" title="Clear selection">
+                      <svg class="ic"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="ft-foot">
+                  <span id="fileSummary">3 items · 3.4 MB</span
+                  ><span id="fileFootPath">/flowxje/data/workspaces/…</span>
+                </div>
+                <!-- drop overlay shown when dragging external files over the table -->
+                <div class="drop-overlay" id="dropOverlay" hidden>
+                  <svg class="ic"><use href="#i-upload" /></svg>
+                  <strong>Drop to upload into this folder</strong>
+                </div>
               </div>
             </div>
           </div>
