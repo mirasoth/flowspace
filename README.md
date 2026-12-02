@@ -1,5 +1,7 @@
 # flowspace
 
+[![CI](https://github.com/mirasoth/flowspace/actions/workflows/ci.yml/badge.svg)](https://github.com/mirasoth/flowspace/actions/workflows/ci.yml)
+
 Open-source workspace server for AI agents. Files live in S3-compatible storage,
 agent sessions run through an ACP agent ([flowjet](https://github.com/mirasoth/flowjet)),
 and both share the same workspace file tree.
