@@ -332,6 +332,15 @@
   const DEFAULT_SESSION_NAME = 'New Session';
   const MENTION_MAX_RESULTS = 8;
   const MENTION_MAX_REFS = 16;
+  // Engine-private directories written into the shared workspace tree by the
+  // flowjet/soothe sync plane. The server (FLOWSPACE_HIDDEN_DIRS) is
+  // authoritative; these built-ins are filtered client-side as well so an
+  // older backend cannot leak them into the file list or the @ picker.
+  const HIDDEN_DIR_NAMES = ['.workspace', '.soothe'];
+  const isHiddenPath = (p) =>
+    String(p || '')
+      .split('/')
+      .some((seg) => HIDDEN_DIR_NAMES.includes(seg));
   function loadJSON(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -793,7 +802,7 @@
     const files = entries
       .filter((e) => e && e.type !== 'directory' && e.path)
       .map((e) => normPath(e.path))
-      .filter((p) => p && !p.startsWith('.workspace/') && p !== '.workspace');
+      .filter((p) => p && !isHiddenPath(p));
     // Guard against a workspace switch while the request was in flight.
     if (state.activeWorkspace !== ws) return [];
     state.fileIndex = { workspaceId: ws, files };
@@ -1107,13 +1116,15 @@
       const data = await api.get(fileBase() + query({ path, recursive: false }), { silent: true });
       if (state.activeWorkspace !== wsId || normPath(state.path) !== path) return;
       const entries = data && Array.isArray(data.entries) ? data.entries : [];
-      state.files = entries.map((e) => ({
-        path: normPath(e.path),
-        name: baseName(e.path),
-        type: e.type,
-        size: e.size,
-        lastModified: e.lastModified,
-      }));
+      state.files = entries
+        .filter((e) => e && e.path && !isHiddenPath(normPath(e.path)))
+        .map((e) => ({
+          path: normPath(e.path),
+          name: baseName(e.path),
+          type: e.type,
+          size: e.size,
+          lastModified: e.lastModified,
+        }));
     } catch (err) {
       if (state.activeWorkspace === wsId) state.files = [];
       reportError(err);

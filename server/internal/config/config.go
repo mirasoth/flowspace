@@ -45,6 +45,10 @@ type Config struct {
 
 	// MaxUploadBytes bounds raw upload bodies (default 512 MiB, 0 = unlimited).
 	MaxUploadBytes int64
+	// HiddenDirs extends the built-in hidden directory list (.workspace,
+	// .soothe). Declared by the flowjet plane in the Helm chart as
+	// flowjet.hiddenDirs and shared with the server via FLOWSPACE_HIDDEN_DIRS.
+	HiddenDirs []string
 	// Task executor sizing (FLOWSPACE_TASK_WORKERS / FLOWSPACE_TASK_SCAN_INTERVAL).
 	TaskWorkers      int
 	TaskScanInterval time.Duration
@@ -80,6 +84,7 @@ func Load() *Config {
 		Owner:              Str(EnvOwner, "local"),
 		BasePath:           Str(EnvBasePath, ""),
 		MaxUploadBytes:     Int64(EnvMaxUploadBytes, 512<<20),
+		HiddenDirs:         CSV(EnvHiddenDirs),
 		TaskWorkers:        int(Int64(EnvTaskWorkers, 4)),
 		TaskScanInterval:   Duration(EnvTaskScan, 5*time.Second),
 		EmbeddingBaseURL:   Str(EnvEmbeddingURL, ""),

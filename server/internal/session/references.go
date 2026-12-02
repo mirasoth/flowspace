@@ -46,9 +46,11 @@ func invalidReference(reason string) error {
 // ValidateReferences validates, normalizes and de-duplicates prompt
 // references. It returns the normalized slice that callers must use for both
 // the prompt text and `_meta`, so the two representations never diverge.
-// Paths are validated with the same CleanRelPath used by the file API, and the
-// engine-private `.workspace/` key space is never exposed to the agent.
-func ValidateReferences(refs []Reference) ([]Reference, error) {
+// Paths are validated with the same CleanRelPath used by the file API, and
+// hidden (engine-private) directories such as `.workspace/` and `.soothe/`
+// are never exposed to the agent. hiddenDirs extends the built-in list.
+func ValidateReferences(refs []Reference, hiddenDirs []string) ([]Reference, error) {
+	hidden := objectstore.NormalizeHiddenDirs(hiddenDirs)
 	if len(refs) > MaxReferencesPerMessage {
 		return nil, invalidReference(fmt.Sprintf("too many references: %d (max %d)",
 			len(refs), MaxReferencesPerMessage))
@@ -69,7 +71,7 @@ func ValidateReferences(refs []Reference) ([]Reference, error) {
 		if cleaned == "" {
 			return nil, invalidReference(fmt.Sprintf("reference %d must not address the workspace root", i))
 		}
-		if cleaned == objectstore.EngineDir || strings.HasPrefix(cleaned, objectstore.EngineDir+"/") {
+		if objectstore.IsHiddenRelPath(cleaned, hidden) {
 			return nil, invalidReference(fmt.Sprintf("reference %d addresses a reserved path", i))
 		}
 		key := ReferenceTypeWorkspaceFile + ":" + cleaned

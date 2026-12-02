@@ -342,25 +342,25 @@ workspace_mount:
   host_root: null
   container_root: null
 
-# Sandbox-mode tool execution — off by default; opt in explicitly here.
-# Enabled, the shell family (run_command / run_python / run_background / …)
-# and all file tools run inside the backend below instead of on the host.
-# Constraints (macOS Seatbelt / Linux bwrap tiers, measured):
-#   - Network egress is fully denied (the egress relay is not implemented):
-#     pip install / npm install / git push inside tools will fail.
-#   - Writes and reads outside the bound workspace + scratch are denied, so
-#     interpreters / venvs / packages outside the workspace cannot be loaded.
-#   - Every file tool becomes a sandboxed subprocess (tens of ms per op) and
-#     run_python is a one-shot python3 per call (no cross-call state).
-# sandbox:
-#   enabled: true
-#   backend:
-#     type: os_sandbox
-#     os_sandbox: {}
-#     # linux_tier: auto        # auto | bwrap | landlock (landlock needs allow_degraded)
-#     # allow_degraded: false
-#     # default_timeout: 120
-#     # env_allowlist: [PATH, LANG, LC_ALL, LC_CTYPE, HOME]
+# Sandbox-mode tool execution, ON by default: file tools run
+# in the backend below; `landlock` confines files only, so egress stays as the
+# pod's. `auto` on Linux selects bwrap → --unshare-net → all egress denied.
+# Omit `network` for the tier default; a written `public: allow` on bwrap needs
+# relay/external enforcement. Sandboxed tools cannot read outside the bound
+# workspace + scratch (interpreters/venvs there will not load).
+# security:
+#   sandbox:
+#     enabled: true
+#     # network:                 # omit → tier default
+#     #   classes:
+#     #     loopback: deny
+#     #     public: allow        # bwrap needs relay/external
+#     backend:
+#       type: os_sandbox
+#       os_sandbox: {}
+#       # linux_tier: auto        # auto | bwrap | landlock
+#       # allow_degraded: false   # needed for landlock
+#       # default_timeout: 120
 
 optimization:
   failure_intent:

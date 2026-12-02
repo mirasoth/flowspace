@@ -14,7 +14,7 @@ func TestValidateReferencesNormalizesAndDedupes(t *testing.T) {
 		{Type: ReferenceTypeWorkspaceFile, Path: "docs//readme.md"},
 		{Type: ReferenceTypeWorkspaceFile, Path: "src/main.go"},
 	}
-	got, err := ValidateReferences(refs)
+	got, err := ValidateReferences(refs, nil)
 	if err != nil {
 		t.Fatalf("ValidateReferences: %v", err)
 	}
@@ -39,6 +39,9 @@ func TestValidateReferencesRejectsUnsafeInput(t *testing.T) {
 		{"nul byte", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: "a\x00b"}}},
 		{"engine private file", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: ".workspace/manifest.json"}}},
 		{"engine private dir", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: ".workspace"}}},
+		{"soothe state file", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: ".soothe/manifest.json"}}},
+		{"soothe state dir", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: ".soothe"}}},
+		{"nested soothe state", []Reference{{Type: ReferenceTypeWorkspaceFile, Path: "docs/.soothe/x.json"}}},
 		{"too many", func() []Reference {
 			out := make([]Reference, MaxReferencesPerMessage+1)
 			for i := range out {
@@ -49,7 +52,7 @@ func TestValidateReferencesRejectsUnsafeInput(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ValidateReferences(tc.refs)
+			_, err := ValidateReferences(tc.refs, nil)
 			if err == nil {
 				t.Fatal("expected a validation error")
 			}
@@ -68,9 +71,28 @@ func TestValidateReferencesRejectsUnsafeInput(t *testing.T) {
 }
 
 func TestValidateReferencesEmptyIsNoop(t *testing.T) {
-	got, err := ValidateReferences(nil)
+	got, err := ValidateReferences(nil, nil)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("nil references: got %#v err=%v", got, err)
+	}
+}
+
+func TestValidateReferencesHonorsConfiguredHiddenDirs(t *testing.T) {
+	extra := []string{".private", "not-hidden", "a/b", "..", ".soothe"}
+	valid := []Reference{{Type: ReferenceTypeWorkspaceFile, Path: "docs/readme.md"}}
+	if got, err := ValidateReferences(valid, extra); err != nil || len(got) != 1 {
+		t.Fatalf("valid reference rejected: %#v err=%v", got, err)
+	}
+	for _, path := range []string{".private/x.json", "Papers/.private/y.json"} {
+		_, err := ValidateReferences([]Reference{{Type: ReferenceTypeWorkspaceFile, Path: path}}, extra)
+		if err == nil {
+			t.Errorf("configured hidden dir %q must be rejected", path)
+		}
+	}
+	// Non-dot and unsafe names in the config must not be able to hide user
+	// content or weaken the built-in list.
+	if got, err := ValidateReferences([]Reference{{Type: ReferenceTypeWorkspaceFile, Path: "not-hidden/a.md"}}, extra); err != nil || len(got) != 1 {
+		t.Errorf("invalid config entry must be ignored: %#v err=%v", got, err)
 	}
 }
 

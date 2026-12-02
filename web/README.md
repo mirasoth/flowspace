@@ -21,7 +21,8 @@ replace this directory without changing the backend.
 
 ```
 web/
-├── index.html          # page root
+├── index.html          # dashboard page root
+├── api-references.html # /v1 API reference page (linked from the top-right)
 ├── config.js           # optional API base override (see below)
 └── assets/             # app.js, style.css, favicon/, logos/
 ```
@@ -29,6 +30,13 @@ web/
 `index.html` references assets with root-absolute `/assets/...` URLs, so the
 **whole `web/` directory must be the static server's document root** (serving it
 from a sub-path will 404 the assets).
+
+The **API References** link in the dashboard's top-right corner opens
+`api-references.html`: a build-less, filterable catalog of the `/v1` operations
+and schemas, with curl examples driven by the same `config.js` API base. Its
+inline endpoint snapshot mirrors [`server/openapi/flowspace.yaml`](../server/openapi/flowspace.yaml);
+the YAML remains the single source of truth and should be the reference whenever
+the two drift.
 
 ## Point it at any backend
 
@@ -68,7 +76,9 @@ CORS is off by default and only ever applies to `/v1`; the allowlist is exact
   files. Arrow keys move, Enter/Tab selects, Esc closes. Selected files appear
   as removable chips and are sent as structured `references` on
   `POST .../prompt`; the server renders them into the agent's prompt and ACP
-  `_meta`. At most 16 references per message.
+  `_meta`. At most 16 references per message. Engine-private directories
+  (`.workspace/`, `.soothe/`, plus `FLOWSPACE_HIDDEN_DIRS`) are hidden by the
+  server and filtered here too.
 - The paperclip button still uploads files into the workspace file tree (the
   Files tab); that path is unchanged. Uploads and file changes invalidate the
   `@` index automatically.

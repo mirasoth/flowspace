@@ -7,9 +7,9 @@
 //
 // The content tree is shared between the file API (user writes) and the
 // agent executor's checkpoint mirror (agent writes) — one workspace, one
-// tree. The single-root engine key space (.workspace/) and the legacy
-// system/ subtree are service-private and never exposed through the file
-// API.
+// tree. Hidden key spaces (.workspace/, .soothe/, plus any deployment-specific
+// FLOWSPACE_HIDDEN_DIRS entries) and the legacy system/ subtree are
+// service-private and never exposed through the file API.
 package objectstore
 
 import (
@@ -49,12 +49,16 @@ type Options struct {
 	UseSSL       bool
 	Region       string
 	BucketLookup string // "auto" (default), "dns" (virtual-hosted-style), "path" (path-style)
+	// HiddenDirs extends the built-in hidden directory list. Names are
+	// single path segments; the built-in engine dirs are always hidden.
+	HiddenDirs []string
 }
 
 // Service wraps a minio client with workspace content-tree operations.
 type Service struct {
 	cli    *minio.Client
 	bucket string
+	hidden []string
 }
 
 // New builds the client and verifies the content bucket exists.
@@ -82,11 +86,14 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	if !exists {
 		return nil, ErrBucketMissing
 	}
-	return &Service{cli: cli, bucket: o.Bucket}, nil
+	return &Service{cli: cli, bucket: o.Bucket, hidden: NormalizeHiddenDirs(o.HiddenDirs)}, nil
 }
 
 // BucketName returns the content bucket name.
 func (s *Service) BucketName() string { return s.bucket }
+
+// HiddenDirs returns the effective hidden directory names.
+func (s *Service) HiddenDirs() []string { return append([]string(nil), s.hidden...) }
 
 // CleanRelPath validates and normalizes a workspace-relative path.
 // "" is the workspace root. Absolute paths and ".." traversal are rejected;
@@ -118,17 +125,70 @@ func (s *Service) keyOf(workspaceID, rel string) string {
 	return "workspaces/" + workspaceID + "/" + rel
 }
 
-// EngineDir is the reserved engine-private directory at the root of every
-// workspace content tree (single-root sync, RFC-001 §7 / IG-CORE-011): the
-// sync engine stores its commit record at <EngineDir>/manifest.json. The
-// file API never exposes or mutates it — a user upload clobbering the
-// manifest would corrupt engine state.
+// EngineDir is the original reserved engine-private directory at the root of
+// every workspace content tree (single-root sync, RFC-001 §7 / IG-CORE-011):
+// the sync engine stores its commit record at <EngineDir>/manifest.json.
 const EngineDir = ".workspace"
 
-// isEngineRelPath reports whether a workspace-relative path addresses the
-// engine-private key space.
-func isEngineRelPath(rel string) bool {
-	return rel == EngineDir || strings.HasPrefix(rel, EngineDir+"/")
+// SootheDir is the flowjet/soothe server's own state directory, also written
+// into the shared workspace tree by the single-root sync engine (it holds,
+// among other things, .soothe/manifest.json). Like EngineDir it is service
+// state, not user content, and must never be listed or mutated through the
+// file API.
+const SootheDir = ".soothe"
+
+// BuiltinHiddenDirs are always hidden regardless of deployment config.
+// FLOWSPACE_HIDDEN_DIRS (chart: flowjet.hiddenDirs) extends this list.
+var BuiltinHiddenDirs = []string{EngineDir, SootheDir}
+
+// NormalizeHiddenDirs validates configured names and returns the effective
+// list. Names are single path segments (no slashes, no traversal); duplicates
+// are dropped and the built-ins are always present.
+func NormalizeHiddenDirs(extra []string) []string {
+	seen := make(map[string]struct{}, len(BuiltinHiddenDirs)+len(extra))
+	out := make([]string, 0, len(BuiltinHiddenDirs)+len(extra))
+	add := func(name string) bool {
+		name = strings.Trim(strings.TrimSpace(name), "/")
+		if name == "" || name == "." || name == ".." ||
+			strings.ContainsAny(name, "/\\\x00") || !strings.HasPrefix(name, ".") {
+			return false
+		}
+		if _, ok := seen[name]; ok {
+			return false
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+		return true
+	}
+	for _, name := range BuiltinHiddenDirs {
+		add(name)
+	}
+	for _, name := range extra {
+		add(name)
+	}
+	return out
+}
+
+// IsHiddenRelPath reports whether any segment of a workspace-relative path
+// addresses a hidden directory. Segment-wise matching also covers recursive
+// listings and paths below a folder (e.g. docs/.soothe/x).
+func IsHiddenRelPath(rel string, hidden []string) bool {
+	rel = strings.Trim(strings.TrimSpace(rel), "/")
+	if rel == "" {
+		return false
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		for _, name := range hidden {
+			if seg == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Service) isHiddenRelPath(rel string) bool {
+	return IsHiddenRelPath(rel, s.hidden)
 }
 
 // dirMarkerKey is the zero-byte object that pins an empty directory.
@@ -138,13 +198,14 @@ func (s *Service) dirMarkerKey(workspaceID, rel string) string {
 
 // List returns one directory level (or the whole subtree with recursive).
 // A path pointing at a single file returns that file's entry only.
-// The engine-private key space is hidden (reads report it as not found).
+// Hidden (engine-private) directories are never listed, at any depth, and
+// reads addressed at them report as not found.
 func (s *Service) List(ctx context.Context, workspaceID, rel string, recursive bool) ([]gen.FileEntry, error) {
 	rel, err := CleanRelPath(rel)
 	if err != nil {
 		return nil, err
 	}
-	if isEngineRelPath(rel) {
+	if s.isHiddenRelPath(rel) {
 		return nil, ErrNotFound
 	}
 
@@ -180,8 +241,10 @@ func (s *Service) List(ctx context.Context, workspaceID, rel string, recursive b
 		if rest == "" {
 			continue // the root marker itself
 		}
-		if rel == "" && (rest == EngineDir || strings.HasPrefix(rest, EngineDir+"/")) {
-			continue // engine-private key space, never listed
+		// Filter on the full workspace-relative path so recursive listings
+		// and nested folders cannot leak a hidden directory's contents.
+		if s.isHiddenRelPath(joinRel(rel, strings.TrimSuffix(rest, "/"))) {
+			continue
 		}
 		if strings.HasSuffix(rest, "/") {
 			// explicit directory marker
@@ -252,7 +315,7 @@ func joinRel(base, rest string) string {
 func int64Ptr(v int64) *int64 { return &v }
 
 // Upload stores content at the given workspace-relative path.
-// Writes into the engine-private key space are rejected.
+// Writes into a hidden directory are rejected.
 func (s *Service) Upload(ctx context.Context, workspaceID, rel string, r io.Reader, size int64) (gen.FileEntry, error) {
 	rel, err := CleanRelPath(rel)
 	if err != nil {
@@ -261,8 +324,8 @@ func (s *Service) Upload(ctx context.Context, workspaceID, rel string, r io.Read
 	if rel == "" {
 		return gen.FileEntry{}, ErrInvalidPath
 	}
-	if isEngineRelPath(rel) {
-		return gen.FileEntry{}, ErrInvalidPath // engine key space is reserved
+	if s.isHiddenRelPath(rel) {
+		return gen.FileEntry{}, ErrInvalidPath // hidden directory is reserved
 	}
 	// Never overwrite a directory marker position.
 	if _, ok, err := s.statFile(ctx, workspaceID, rel); err != nil {
@@ -300,7 +363,7 @@ func (s *Service) Open(ctx context.Context, workspaceID, rel string) (io.ReadClo
 	if rel == "" {
 		return nil, 0, ErrInvalidPath
 	}
-	if isEngineRelPath(rel) {
+	if s.isHiddenRelPath(rel) {
 		return nil, 0, ErrNotFound
 	}
 	obj, err := s.cli.GetObject(ctx, s.bucket, s.keyOf(workspaceID, rel), minio.GetObjectOptions{})
@@ -321,7 +384,7 @@ func (s *Service) Open(ctx context.Context, workspaceID, rel string) (io.ReadClo
 }
 
 // Mkdir pins an empty directory with a zero-byte marker. Writes into the
-// engine-private key space are rejected.
+// hidden directories are rejected.
 func (s *Service) Mkdir(ctx context.Context, workspaceID, rel string) error {
 	rel, err := CleanRelPath(rel)
 	if err != nil {
@@ -330,8 +393,8 @@ func (s *Service) Mkdir(ctx context.Context, workspaceID, rel string) error {
 	if rel == "" {
 		return ErrInvalidPath
 	}
-	if isEngineRelPath(rel) {
-		return ErrInvalidPath // engine key space is reserved
+	if s.isHiddenRelPath(rel) {
+		return ErrInvalidPath // hidden directory is reserved
 	}
 	_, err = s.cli.PutObject(ctx, s.bucket, s.dirMarkerKey(workspaceID, rel), strings.NewReader(""), 0,
 		minio.PutObjectOptions{ContentType: "application/x-directory"})
@@ -339,7 +402,7 @@ func (s *Service) Mkdir(ctx context.Context, workspaceID, rel string) error {
 }
 
 // Move copies then deletes, recursively for directories. Moves touching
-// the engine-private key space (source or destination) are rejected.
+// hidden directories (source or destination) are rejected.
 func (s *Service) Move(ctx context.Context, workspaceID, fromRel, toRel string) error {
 	fromRel, err := CleanRelPath(fromRel)
 	if err != nil {
@@ -352,8 +415,8 @@ func (s *Service) Move(ctx context.Context, workspaceID, fromRel, toRel string) 
 	if fromRel == "" || toRel == "" {
 		return ErrInvalidPath
 	}
-	if isEngineRelPath(fromRel) || isEngineRelPath(toRel) {
-		return ErrInvalidPath // engine key space is reserved
+	if s.isHiddenRelPath(fromRel) || s.isHiddenRelPath(toRel) {
+		return ErrInvalidPath // hidden directory is reserved
 	}
 	if fromRel == toRel {
 		return nil
@@ -420,7 +483,7 @@ func (s *Service) Move(ctx context.Context, workspaceID, fromRel, toRel string) 
 }
 
 // Delete removes one file, or a whole subtree when recursive is set.
-// Deletes of the engine-private key space are rejected.
+// Deletes of hidden directories are rejected.
 func (s *Service) Delete(ctx context.Context, workspaceID, rel string, recursive bool) error {
 	rel, err := CleanRelPath(rel)
 	if err != nil {
@@ -429,8 +492,8 @@ func (s *Service) Delete(ctx context.Context, workspaceID, rel string, recursive
 	if rel == "" {
 		return ErrInvalidPath // refuse to delete the workspace root
 	}
-	if isEngineRelPath(rel) {
-		return ErrInvalidPath // engine key space is reserved
+	if s.isHiddenRelPath(rel) {
+		return ErrInvalidPath // hidden directory is reserved
 	}
 
 	if _, ok, err := s.statFile(ctx, workspaceID, rel); err != nil {

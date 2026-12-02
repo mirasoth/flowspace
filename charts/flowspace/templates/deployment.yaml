@@ -148,6 +148,11 @@ spec:
             # (e.g. 536870912 -> "5.36870912e+08"), which strconv.ParseInt rejects.
             - name: FLOWSPACE_MAX_UPLOAD_BYTES
               value: {{ .Values.config.maxUploadBytes | int | quote }}
+            # Hidden directories are declared on the flowjet plane (they are
+            # the agent sync engine's private state, e.g. .soothe/) and shared
+            # with the server so both sides agree on what is user-visible.
+            - name: FLOWSPACE_HIDDEN_DIRS
+              value: {{ (.Values.flowjet.hiddenDirs | default "") | quote }}
             - name: FLOWSPACE_TURN_LIMIT
               value: {{ .Values.config.turnLimit | int | quote }}
             - name: FLOWSPACE_TASK_WORKERS

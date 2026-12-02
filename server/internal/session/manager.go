@@ -28,6 +28,9 @@ type Config struct {
 	// sessions AND tasks (0 = unlimited). Excess requests get 429 / stay
 	// queued.
 	MaxConcurrentTurns int
+	// HiddenDirs extends the built-in hidden directory list. Prompt
+	// references pointing into a hidden directory are rejected.
+	HiddenDirs []string
 }
 
 // DefaultConfig mirrors the env defaults.
@@ -168,7 +171,7 @@ func (m *Manager) StartTurn(sessionID, workspaceID, message string, images []Ima
 	if err := ValidateImageAttachments(images); err != nil {
 		return err
 	}
-	refs, err := ValidateReferences(refs)
+	refs, err := ValidateReferences(refs, m.config.HiddenDirs)
 	if err != nil {
 		return err
 	}
@@ -300,11 +303,17 @@ func (m *Manager) dialTurn(ctx context.Context, storedAcpSession, workspaceID, s
 // one-shot tasks: thinking steps are surfaced, tool activity resets the
 // message run (the run after the last tool boundary is the final reply),
 // and message deltas are streamed to subscribers of key (session or task id).
+// Only user-visible narration feeds the thought fallback: engine progress
+// thoughts (`_meta` payload) and tool status lines must never become the
+// assistant reply of a turn that produced no message chunk.
 func (m *Manager) streamHandler(key string, outcome *turnOutcome) func(context.Context, acpsdk.SessionNotification) error {
 	return func(_ context.Context, n acpsdk.SessionNotification) error {
-		if step := hostacp.ThinkingStepFromUpdate(&n.Update); step != "" {
-			outcome.recordThought(step)
+		internalProgress := hostacp.IsInternalProgressThought(&n.Update)
+		if step := hostacp.ThinkingStepFromUpdate(&n.Update); step != "" && !internalProgress {
 			m.broadcast(key, Event{Type: "thinking_step", Data: step + "\n"})
+		}
+		if thought := hostacp.UserVisibleThoughtFromUpdate(&n.Update); thought != "" {
+			outcome.recordThought(thought)
 		}
 		if hostacp.IsToolBoundaryUpdate(&n.Update) {
 			outcome.resetRun()

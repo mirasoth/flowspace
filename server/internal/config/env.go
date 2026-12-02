@@ -62,6 +62,10 @@ const (
 	EnvTurnLimit      = "FLOWSPACE_TURN_LIMIT"
 	EnvTaskWorkers    = "FLOWSPACE_TASK_WORKERS"
 	EnvTaskScan       = "FLOWSPACE_TASK_SCAN_INTERVAL"
+	// EnvHiddenDirs extends the built-in hidden directory list (.workspace,
+	// .soothe). Comma-separated single path segments; see
+	// objectstore.NormalizeHiddenDirs.
+	EnvHiddenDirs = "FLOWSPACE_HIDDEN_DIRS"
 
 	EnvEmbeddingURL    = "FLOWSPACE_EMBEDDING_URL"
 	EnvEmbeddingAPIKey = "FLOWSPACE_EMBEDDING_API_KEY"
@@ -99,6 +103,7 @@ var Vars = []Var{
 	{EnvTurnLimit, KindInt, "64", false, "service-wide in-flight agent turns (0 = unlimited, excess prompts get 429)"},
 	{EnvTaskWorkers, KindInt, "4", false, "task executor workers (must be > 0)"},
 	{EnvTaskScan, KindDuration, "5s", false, "task queue scan interval"},
+	{EnvHiddenDirs, KindString, "", false, "comma-separated extra hidden directory names (built-ins: .workspace, .soothe)"},
 	{EnvEmbeddingURL, KindURL, "", false, "OpenAI-compatible /embeddings base URL (empty disables vector memory)"},
 	{EnvEmbeddingAPIKey, KindSecret, "", false, "embeddings API key"},
 	{EnvEmbeddingModel, KindString, "", false, "embeddings model id"},
@@ -115,6 +120,21 @@ func Str(name, def string) string {
 		return v
 	}
 	return def
+}
+
+// CSV splits a comma-separated variable into trimmed, non-empty entries.
+func CSV(name string) []string {
+	raw := os.Getenv(name)
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // Bool parses the vocabulary (1/0, true/false, yes/no, on/off).

@@ -4,15 +4,11 @@
 Reads ~/.flowjet/config/{nano.yml,soothe.yml} and writes a gitignored (and
 .helmignored) values.local.yaml that:
 
-  * enables flowjet.config.fromFiles and embeds BOTH config files as multi-line
-    values (nanoContent / sootheContent), so no config file needs to live inside
-    the chart directory and no real config ever ships in a packaged chart .tgz.
-    The macOS dev config's sandbox block is adapted for the Linux container
-    (see _adapt_for_container) — the desktop source file is never modified,
-  * fills every ${VAR} placeholder referenced by those files from the current
-    shell environment (real API keys stay out of git and out of chart packages),
-  * pins the locally-built flowspace-server:local image and the cached
-    dependency images for a colima/k3s docker-runtime cluster,
+  * enables flowjet.config.fromFiles and embeds both configs as multi-line
+    values (no config files in the chart, no secrets in a packaged .tgz);
+    `security.sandbox` is adapted for Linux (landlock, no network policy),
+  * fills ${VAR} placeholders from the shell (keys stay env-only),
+  * pins the locally-built server/web images and cached dependency images,
   * sets the API and web Services to NodePort (30820 / 30821) so they are
     reachable from the Tailscale LAN without port-forwarding.
 
@@ -44,6 +40,32 @@ OUT = CHART / "values.local.yaml"
 # ${VAR} in the nano.yml header comment is explanatory, not a real placeholder.
 IGNORED_VARS = {"VAR"}
 
+# Container posture: enabled=true, landlock (file-only), no network policy.
+# The desktop value is not inherited (Seatbelt policy/bwrap tier would change
+# egress); only the embedded copy is rewritten.
+SANDBOX_ENV = "FLOWSPACE_FLOWJET_SANDBOX"
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+
+
+def _env_tristate(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if raw in _TRUE:
+        return True
+    if raw in _FALSE:
+        return False
+    return default
+
+
+def _sandbox_enabled() -> bool:
+    """Sandbox isolation is ON by default; `=0` disables it entirely."""
+    return _env_tristate(SANDBOX_ENV, True)
+
+
+def _network_restricted() -> bool:
+    """Network restriction is OFF by default; `=1` selects bwrap isolation."""
+    return _env_tristate("FLOWSPACE_FLOWJET_NETWORK", False)
+
 
 class LiteralStr(str):
     """Marker so PyYAML dumps the value as a literal block (|)."""
@@ -56,56 +78,88 @@ def _literal_representer(dumper: yaml.SafeDumper, data: LiteralStr):
 yaml.add_representer(LiteralStr, _literal_representer, Dumper=yaml.SafeDumper)
 
 
-def _adapt_for_container(nano: str) -> str:
-    """Adapt the macOS desktop dev config for the Linux k8s container.
+def _adapt_for_container(
+    nano: str, sandbox_enabled: bool = True, network_restricted: bool = False
+) -> str:
+    """Rewrite `security.sandbox` for Linux: enabled, landlock, no policy.
 
-    ~/.flowjet/config/nano.yml develops against macOS Seatbelt (os_sandbox with
-    an explicit ``network:`` block). In the Linux container the os_sandbox
-    backend probes bwrap first (installed in the flowjet base image); bwrap's
-    ``--unshare-net`` creates a loopback-only netns that CANNOT enforce an
-    explicit network policy — passing a ``network:`` key raises
-    OsSandboxConfigError at session open.
-
-    This function:
-      * keeps ``sandbox.enabled: true`` (bwrap IS available in the image),
-      * adds ``linux_tier: auto`` + ``allow_degraded: true`` so the backend
-        probes bwrap first, then falls back to Landlock (file-access denial
-        only) if user namespaces are blocked by the container runtime,
-      * removes the ``network:`` block entirely (bwrap/Landlock reject it;
-        the tier default applies — bwrap = loopback-only netns, Landlock =
-        uncontrolled).
-
-    The desktop source file is never modified (only the embedded copy).
+    The desktop value is not inherited (Seatbelt policy / bwrap tier would
+    change egress). FLOWSPACE_FLOWJET_NETWORK=1 selects bwrap;
+    FLOWSPACE_FLOWJET_SANDBOX=0 disables the sandbox. The source file is
+    never modified — only the embedded copy.
     """
-    # Replace the entire os_sandbox block: keep enabled=true, strip network,
-    # add linux_tier + allow_degraded for the container path.
-    fixed = re.sub(
-        r"(^sandbox:[ \t]*\n(?:(?:[ \t]+).*\n)*?)([ \t]+os_sandbox:[ \t]*\n)"
-        r"(?:(?:[ \t]+).*\n)*?(?=^[^ \t]|\Z)",
-        lambda m: _replace_os_sandbox_block(m),
-        nano,
-        count=1,
-        flags=re.M,
-    )
-    if fixed == nano:
-        print("note: no sandbox block found to adapt; embedded config used as-is")
-    return fixed
+    canonical = _replace_os_sandbox_block(sandbox_enabled, network_restricted)
+    lines = nano.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    replaced = False
+    in_security = False
+    security_seen = False
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.rstrip("\r\n")
+        if re.match(r"^security:\s*(?:#.*)?$", stripped):
+            in_security = True
+            security_seen = True
+            out.append(line)
+            i += 1
+            continue
+        if re.match(r"^(?:  )?sandbox:\s*(?:#.*)?$", stripped) and (
+            in_security or stripped.startswith("sandbox:")
+        ):
+            # Drop the old sandbox comment block; it describes removed policy.
+            while out and out[-1].lstrip().startswith("#"):
+                out.pop()
+            out.append(canonical)
+            replaced = True
+            i += 1
+            # Consume the block's indented children and its trailing blanks.
+            while i < len(lines) and (
+                lines[i].strip() == "" or lines[i][:1] in (" ", "\t")
+            ):
+                i += 1
+            continue
+        if stripped and not stripped.startswith((" ", "\t", "#")):
+            in_security = False
+        out.append(line)
+        i += 1
+    if not replaced:
+        if security_seen:
+            for idx, line in enumerate(out):
+                if re.match(r"^security:\s*(?:#.*)?$", line.rstrip("\r\n")):
+                    j = idx + 1
+                    while j < len(out):
+                        nxt = out[j].rstrip("\r\n")
+                        if nxt and not nxt.startswith((" ", "\t", "#")):
+                            break
+                        j += 1
+                    out.insert(j, canonical)
+                    break
+        else:
+            out.append("\nsecurity:\n")
+            out.append(canonical)
+        print("note: no security.sandbox block in source; inserted explicit sandbox default")
+    return "".join(out)
 
 
-def _replace_os_sandbox_block(match: re.Match) -> str:
-    """Rebuild the sandbox block for the Linux container."""
-    header = match.group(1)  # sandbox:\n  enabled: true\n  backend:\n    type: os_sandbox\n
-    # Extract enabled value
-    enabled_m = re.search(r"enabled:[ \t]*(\w+)", header)
-    enabled = enabled_m.group(1) if enabled_m else "true"
+def _replace_os_sandbox_block(sandbox_enabled: bool, network_restricted: bool) -> str:
+    """Rebuild ``security.sandbox``: file isolation on, no network policy."""
+    enabled = "true" if sandbox_enabled else "false"
+    tier = "auto" if network_restricted else "landlock"
     return (
-        f"sandbox:\n"
-        f"  enabled: {enabled}\n"
-        f"  backend:\n"
-        f"    type: os_sandbox\n"
-        f"    os_sandbox:\n"
-        f"      linux_tier: auto\n"
-        f"      allow_degraded: true\n"
+        "  # flowspace defaults: sandbox ON (file isolation), network policy OFF\n"
+        "  # (NO network restriction). landlock confines files without\n"
+        "  # --unshare-net, so tools keep normal egress. Regenerate with\n"
+        "  # FLOWSPACE_FLOWJET_NETWORK=1 to isolate the network too, or\n"
+        "  # FLOWSPACE_FLOWJET_SANDBOX=0 to disable the sandbox entirely.\n"
+        "  sandbox:\n"
+        f"    enabled: {enabled}\n"
+        "    backend:\n"
+        "      type: os_sandbox\n"
+        "      os_sandbox:\n"
+        f"        linux_tier: {tier}\n"
+        "        allow_degraded: true\n"
+        "\n"
     )
 
 
@@ -116,7 +170,9 @@ def main() -> None:
         if not src.is_file():
             raise SystemExit(f"missing {src}")
         contents[name] = src.read_text()
-    contents["nano.yml"] = _adapt_for_container(contents["nano.yml"])
+    sandbox = _sandbox_enabled()
+    network = _network_restricted()
+    contents["nano.yml"] = _adapt_for_container(contents["nano.yml"], sandbox, network)
 
     placeholders: set[str] = set()
     for text in contents.values():
@@ -210,6 +266,12 @@ def main() -> None:
                        allow_unicode=True)
 
     print(f"wrote {OUT.relative_to(ROOT)} with {len(env)} env vars")
+    print(
+        "sandbox posture: "
+        + ("ON" if sandbox else "OFF")
+        + " | network restriction: "
+        + ("ON (bwrap)" if network else "OFF (default)")
+    )
     if missing:
         print("unset placeholders (left empty, harmless if unused):",
               ", ".join(missing))

@@ -73,7 +73,9 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 The bundled flowjet is config-driven: `flowjet.agent.name` (assistant name),
 `flowjet.agent.rules` (deliverables conventions), `flowjet.agent.identity`
 (persona), and `flowjet.watchedSubdirs` (S3-synced folders) customize it without
-rebuilding an image. See
+rebuilding an image. **Sandbox on, egress unrestricted by default**:
+`security.sandbox.enabled: true`, no `security.sandbox.network` policy,
+`landlock` tier, no NetworkPolicy; see
 ["Customizing the flowjet agent"](charts/flowspace/README.md#customizing-the-flowjet-agent).
 
 ## Configuration
@@ -91,6 +93,7 @@ All settings are `FLOWSPACE_*` environment variables. Common ones:
 | `FLOWSPACE_OWNER` | `local` | Default owner id |
 | `FLOWSPACE_BASE_PATH` | | Optional API path prefix for reverse-proxy deployments |
 | `FLOWSPACE_CORS_ALLOWED_ORIGINS` | | Comma-separated browser origins allowed to call `/v1` (empty disables CORS) |
+| `FLOWSPACE_HIDDEN_DIRS` | *(empty)* | Extra hidden directory names; `.workspace` and `.soothe` are always hidden |
 | `FLOWSPACE_EMBEDDING_URL` | | Embeddings URL (enables vector memory) |
 
 Full list: [`server/internal/config/config.go`](server/internal/config/config.go)

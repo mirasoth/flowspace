@@ -45,6 +45,28 @@ func ThinkingStepFromUpdate(update *acp.SessionUpdate) string {
 	return ""
 }
 
+// IsInternalProgressThought reports whether an agent_thought_chunk carries
+// engine-private metadata. FlowJet projects soothe Progress events (step
+// lifecycle, LLM-call boundaries, ...) as thought chunks with the raw wire
+// payload in `_meta`. Those chunks are control signals, not user-facing text.
+func IsInternalProgressThought(update *acp.SessionUpdate) bool {
+	if update == nil || update.AgentThoughtChunk == nil {
+		return false
+	}
+	return len(update.AgentThoughtChunk.Meta) > 0
+}
+
+// UserVisibleThoughtFromUpdate returns the text of an agent_thought_chunk that
+// is genuine narration (e.g. an ask_user clarification). Tool-call status
+// lines and engine-private progress events are excluded so a turn ending
+// without a message chunk cannot turn a status token into the final reply.
+func UserVisibleThoughtFromUpdate(update *acp.SessionUpdate) string {
+	if update == nil || update.AgentThoughtChunk == nil || len(update.AgentThoughtChunk.Meta) > 0 {
+		return ""
+	}
+	return strings.TrimSpace(TextFromContentBlock(update.AgentThoughtChunk.Content))
+}
+
 // MessageDeltaFromUpdate returns the agent answer fragment, if any.
 func MessageDeltaFromUpdate(update *acp.SessionUpdate) string {
 	if update == nil || update.AgentMessageChunk == nil {

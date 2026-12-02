@@ -112,33 +112,29 @@ data:
       {{- range $fj.agent.rules }}
         - {{ . | quote }}
       {{- end }}
-    {{- /* os_sandbox tool isolation (RFC-CORE-012). Rendered only when
-           flowjet.nano.sandbox.enabled is true. The network policy is
-           Seatbelt-only (macOS); on Linux bwrap the `network` key must be
-           omitted (bwrap rejects explicit network config). The chart renders
-           the network block unconditionally — operators deploying to Linux
-           must set sandbox.enabled=false or use fromFiles=true with a
-           config adapted for the container (see scripts/gen-local-values.py
-           _adapt_for_container). */}}
+    {{- /* `network: false` → landlock, no policy written;
+           `network: true` → bwrap (all egress denied). `networkPolicy`, when
+           set, renders verbatim under `security.sandbox.network`. */}}
     {{- if $fj.nano.sandbox.enabled }}
-    sandbox:
-      enabled: true
-      backend:
-        type: {{ $fj.nano.sandbox.backend.type }}
-        {{ $fj.nano.sandbox.backend.type }}:
+    security:
+      sandbox:
+        enabled: true
+        backend:
+          type: {{ $fj.nano.sandbox.backend.type }}
+          {{ $fj.nano.sandbox.backend.type }}:
     {{- with $fj.nano.sandbox.backend.os_sandbox }}
-          {{- if .linux_tier }}
-          linux_tier: {{ .linux_tier }}
-          {{- end }}
-          {{- if .allow_degraded }}
-          allow_degraded: {{ .allow_degraded }}
-          {{- end }}
-          {{- with .network }}
-          network:
-            loopback: {{ .loopback }}
-            local_network: {{ .local_network }}
-            public: {{ .public }}
-          {{- end }}
+    {{- if $fj.nano.sandbox.network }}
+            linux_tier: auto
+    {{- else }}
+            linux_tier: {{ .linux_tier | default "landlock" }}
+    {{- end }}
+    {{- if .allow_degraded }}
+            allow_degraded: {{ .allow_degraded }}
+    {{- end }}
+    {{- end }}
+    {{- with $fj.nano.sandbox.networkPolicy }}
+        network:
+{{- toYaml . | nindent 10 }}
     {{- end }}
     {{- end }}
   # Host-owned keys (soothe.yml sibling of nano.yml). With
@@ -274,6 +270,9 @@ spec:
               value: /flowjet/config/workspace-sync.json
             - name: FLOWJET_WORKSPACE_WATCHED_SUBDIRS
               value: {{ $fj.watchedSubdirs | quote }}
+            {{- /* flowjet.hiddenDirs feeds FLOWSPACE_HIDDEN_DIRS on the server
+                   (see deployment.yaml): the .soothe/ + .workspace/ sync state
+                   this plane writes must stay invisible in the file API. */}}
             # s3fs/aiobotocore standard vars — sourced from the SAME secret and
             # SAME bucket the flowspace server uses, so both sides agree.
             - name: AWS_ACCESS_KEY_ID

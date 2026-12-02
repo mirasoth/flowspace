@@ -11,9 +11,13 @@ import (
 // runs between tool events; only the run after the LAST tool boundary is the
 // final reply. `content` holds the current (post-boundary) run, `all` keeps
 // every delta as a fallback so a turn never loses content entirely.
-// `lastThought` keeps the final agent_thought_chunk: a clarification turn
-// (ask_user) ends with thought-only output — the agent paused for user
-// input instead of replying — and is a SUCCESSFUL turn, not a failure.
+// `lastThought` keeps the final USER-VISIBLE agent_thought_chunk: a
+// clarification turn (ask_user) ends with thought-only output — the agent
+// paused for user input instead of replying — and is a SUCCESSFUL turn, not a
+// failure. Engine progress thoughts (carrying their wire payload in `_meta`)
+// and tool-call status lines are excluded by streamHandler: a turn with no
+// answer then fails loudly instead of persisting an internal status token as
+// the assistant reply.
 // (Extracted from flowspace internal/agent/acp_turn.go.)
 type turnOutcome struct {
 	mu            sync.Mutex

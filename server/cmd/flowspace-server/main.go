@@ -54,6 +54,7 @@ func main() {
 		UseSSL:       cfg.S3UseSSL,
 		Region:       cfg.S3Region,
 		BucketLookup: cfg.S3BucketLookup,
+		HiddenDirs:   cfg.HiddenDirs,
 	})
 	if err != nil {
 		log.Fatalf("[flowspace] objectstore: %v", err)
@@ -63,6 +64,7 @@ func main() {
 		AgentURL:           cfg.AcpAgentURL,
 		QueryTimeout:       cfg.AcpQueryTimeout,
 		MaxConcurrentTurns: cfg.MaxConcurrentTurns,
+		HiddenDirs:         cfg.HiddenDirs,
 	})
 
 	// Vector memory: OpenAI-compatible embedding provider → pgvector.

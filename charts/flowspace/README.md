@@ -102,8 +102,20 @@ flowjet:
 back to the S3 tree visible in flowspace. `agent.name`/`rules` render into
 `nano.yml`, `agent.identity` into `soothe.yml`; flowjet merges both at startup.
 
-With `flowjet.config.fromFiles=true` your verbatim local config is used instead
-and these `flowjet.agent.*` values are ignored — put them in your local files.
+### Sandbox and network (defaults: sandbox ON, network restriction OFF)
+
+Defaults: `sandbox.enabled=true` (`security.sandbox` in `nano.yml`) and
+`sandbox.network=false` — a chart-level toggle that writes no
+network policy, so tools keep the pod's normal egress. There is no Kubernetes
+NetworkPolicy.
+
+On Linux `landlock` restricts files only; `network: true` switches to bwrap
+(`--unshare-net` → all egress denied). `networkPolicy` is an optional policy
+object (`{classes: {loopback: deny, public: allow}}`) rendered as
+`security.sandbox.network`; `public: allow` on bwrap needs relay/external wiring.
+
+`fromFiles=true` uses your verbatim local config; the local generator applies
+the same defaults (`FLOWSPACE_FLOWJET_{SANDBOX,NETWORK}` override them).
 
 ## Local deploy with your real `~/.flowjet/config`
 
@@ -120,9 +132,12 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 
 The generated file holds real keys and is excluded from git and packaged charts.
 The generator also adapts the macOS desktop config for the Linux container: it
-disables `sandbox.enabled` (the macOS-only `os_sandbox`/Seatbelt backend has no
-bwrap/Landlock tier in the container and otherwise aborts every agent turn with
-`OsSandboxCapabilityError`). Your `~/.flowjet/config` source is never modified.
+rebuilds the sandbox section as `sandbox.enabled: true` with
+`linux_tier: landlock` and drops any `network` policy — file isolation on,
+**no network restriction** (bwrap's `--unshare-net` would otherwise cut all
+tool egress). Set `FLOWSPACE_FLOWJET_NETWORK=1` for network isolation or
+`FLOWSPACE_FLOWJET_SANDBOX=0` to disable the sandbox. Your
+`~/.flowjet/config` source is never modified.
 You can also pass the files directly with `--set-file
 flowjet.config.nanoContent=...` / `sootheContent=...`. See
 [`config/README.md`](config/README.md) and the committed
@@ -170,6 +185,11 @@ existingSecret=my-secret` (keys `dsn`, `s3AccessKey`, `s3SecretKey`,
 | `flowjet.provider.apiKey` | `""` | LLM key (or `flowjet.existingSecret`) |
 | `flowjet.agent.name` / `rules` / `identity` | Flowspace persona | Agent identity & deliverables rules |
 | `flowjet.watchedSubdirs` | `input,working,output,deliverables,materials` | S3-synced folders (keep `deliverables`) |
+| `flowjet.hiddenDirs` | `""` | Extra hidden dirs; `.workspace` and `.soothe` (agent sync state) are always hidden |
+| `flowjet.nano.sandbox.enabled` | `true` | OS-level file isolation (default on) |
+| `flowjet.nano.sandbox.network` | `false` | Chart-level: `false` = no policy rendered (default, `landlock`); `true` isolates egress via bwrap |
+| `flowjet.nano.sandbox.networkPolicy` | `null` | Optional policy object rendered under `security.sandbox.network` |
+| `flowjet.nano.sandbox.backend.os_sandbox.linux_tier` | `landlock` | File-only isolation; auto-selected as `auto` when `network=true` |
 | `flowjet.config.fromFiles` | `false` | Use verbatim local config |
 | `postgresql.enabled` / `minio.enabled` | `true` | Bundle Postgres / MinIO |
 | `ingress.enabled` | `false` | Expose via Ingress |

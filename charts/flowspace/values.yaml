@@ -264,27 +264,22 @@ flowjet:
     embeddingProfile:
       modelRole: dashscope:text-embedding-v4
       dims: 1536
-    # os_sandbox tool isolation (RFC-CORE-012). When enabled, agent tool
-    # execution is confined to an OS-level sandbox (Seatbelt on macOS,
-    # bwrap+seccomp on Linux). The network policy controls outbound egress:
-    #   public: true        → public internet allowed
-    #   loopback: false     → 127/8 and ::1 denied
-    #   localNetwork: false → private/link-local ranges denied
-    # On Linux bwrap the explicit network policy is NOT enforceable (bwrap's
-    # netns is loopback-only); the `network` block must be omitted there.
-    # When fromFiles=true the verbatim local config carries its own sandbox
-    # section and this block is ignored.
+    # Renders `security.sandbox`. `network` is a chart-level
+    # toggle: false writes no policy (landlock, pod egress unchanged); true
+    # selects bwrap (--unshare-net → all egress denied).
+    # `networkPolicy` is an optional policy object rendered verbatim;
+    # `public: allow` on bwrap needs relay/external enforcement.
+    # fromFiles=true uses the verbatim local config; the local generator
+    # applies the same defaults (FLOWSPACE_FLOWJET_{SANDBOX,NETWORK}).
     sandbox:
-      enabled: false
+      enabled: true
+      network: false
+      networkPolicy: null # optional: {classes: {loopback: deny, public: allow}}
       backend:
         type: os_sandbox
         os_sandbox:
-          linux_tier: auto
+          linux_tier: landlock
           allow_degraded: true
-          network:
-            loopback: false
-            local_network: false
-            public: true
 
   # Sub-directories flowjet mirrors back into the shared S3 workspace tree
   # (FLOWJET_WORKSPACE_WATCHED_SUBDIRS). "deliverables" MUST be in this set so
@@ -292,6 +287,16 @@ flowjet:
   # API. WorkspaceManager pre-creates these on workspace open. Keep in sync
   # with flowjet.agent.rules below (which tells the agent WHERE to write).
   watchedSubdirs: "input,working,output,deliverables,materials"
+
+  # Engine-private directories the flowjet/soothe sync plane writes into the
+  # SAME shared workspace tree (its single-root commit record lives at
+  # .soothe/manifest.json; older builds used .workspace/manifest.json). They
+  # are service state, not user content: the chart feeds this list to the
+  # flowspace server as FLOWSPACE_HIDDEN_DIRS (→ objectstore hidden dirs),
+  # which never lists, reads or mutates them. The two names below are built
+  # into the server and always hidden — this list is for ADDITIONAL hidden
+  # directories, declared here so both planes share one config surface.
+  hiddenDirs: ""
 
   # Deployment agent identity + host rules — the config-driven customization
   # learned from miracloud agentspace's flowjet-agentspace plane. Rendered into
