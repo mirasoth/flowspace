@@ -111,6 +111,9 @@ jobs:
           build-args: |
             BUILD_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
+          # ACR rejects buildx's OCI attestation manifests.
+          provenance: false
+          sbom: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: |
@@ -130,6 +133,8 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.web_tags }}
+          provenance: false
+          sbom: false
           cache-from: type=gha,scope=flowspace-web
           cache-to: type=gha,mode=max,scope=flowspace-web
           labels: |
