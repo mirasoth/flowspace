@@ -1,0 +1,2995 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#F5F7F1" />
+    <title>API References · flowspace</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon/favicon.svg" />
+    <link rel="stylesheet" href="/assets/style.css" />
+  </head>
+  <body class="api-ref-body">
+    <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-book" viewBox="0 0 20 20">
+        <path d="M3.6 4.4A1.9 1.9 0 0 1 5.5 2.5H10v14H5.5a1.9 1.9 0 0 0-1.9 1.9z" />
+        <path d="M16.4 4.4a1.9 1.9 0 0 0-1.9-1.9H10v14h4.5a1.9 1.9 0 0 1 1.9 1.9z" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 20 20">
+        <circle cx="9" cy="9" r="5.4" />
+        <path d="M13.2 13.2 17 17" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 20 20">
+        <path d="M7 6.8h9.2v9.4H7z" />
+        <path d="M3.8 13V3.8h9.2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 20 20"><path d="M4 10.4l4 4 8-8.4" /></symbol>
+      <symbol id="i-x" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" /></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5" /></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5" /></symbol>
+      <symbol id="i-home" viewBox="0 0 20 20">
+        <path d="M2.8 9.2 10 3l7.2 6.2v7a1 1 0 0 1-1 1H3.8a1 1 0 0 1-1-1z" />
+        <path d="M7.8 17.2v-5.4h4.4v5.4" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 20 20">
+        <path d="M8.6 11.4a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-1 1" />
+        <path d="M11.4 8.6a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l1-1" />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 20 20">
+        <path d="M7.4 6 3.8 10l3.6 4M12.6 6l3.6 4-3.6 4" />
+      </symbol>
+    </svg>
+
+    <header class="topbar api-topbar">
+      <div class="topbar-left">
+        <a class="brand" href="./index.html">
+          <img
+            class="brand-mark"
+            src="/assets/logos/flowspace.svg"
+            width="28"
+            height="28"
+            alt="flowspace"
+          />
+          <span class="brand-name">flowspace<b>.</b></span>
+        </a>
+        <span class="top-divider"></span>
+        <div class="crumb api-crumb">
+          <span>Docs</span><svg class="ic"><use href="#i-chevron-right" /></svg
+          ><strong>API References</strong>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="api-version-pill" id="apiVersion">v1 · OAS 3.0.3</span>
+        <a class="btn btn-secondary sm" href="./index.html" title="Back to the workspace dashboard">
+          <svg class="ic"><use href="#i-home" /></svg> Back to app
+        </a>
+      </div>
+    </header>
+
+    <div class="api-shell">
+      <aside class="api-side">
+        <div class="api-side-head">
+          <label class="api-search">
+            <svg class="ic"><use href="#i-search" /></svg>
+            <input
+              id="apiSearch"
+              type="search"
+              placeholder="Filter endpoints…"
+              autocomplete="off"
+            />
+            <kbd>/</kbd>
+          </label>
+          <div class="api-method-filters" id="methodFilters">
+            <button class="api-chip is-active" data-method="ALL">All</button>
+            <button class="api-chip" data-method="GET">GET</button>
+            <button class="api-chip" data-method="POST">POST</button>
+            <button class="api-chip" data-method="PUT">PUT</button>
+            <button class="api-chip" data-method="PATCH">PATCH</button>
+            <button class="api-chip" data-method="DELETE">DELETE</button>
+          </div>
+        </div>
+        <nav class="api-nav" id="apiNav" aria-label="API reference sections"></nav>
+        <div class="api-side-foot">
+          <span id="sideCount">28 operations · 18 paths</span>
+          <span>Source: server/openapi/flowspace.yaml</span>
+        </div>
+      </aside>
+
+      <main class="api-main" id="apiMain">
+        <div class="api-content">
+          <section class="api-hero" id="overview">
+            <div class="eyebrow">REFERENCE <span>/</span> VERSION 1</div>
+            <h1>API References <span class="live-dot"></span></h1>
+            <p class="api-lead">
+              The versioned <code>/v1</code> REST surface for workspaces, files, agent sessions,
+              one-shot tasks, and vector memory. This page is a readable snapshot of the
+              authoritative <code>server/openapi/flowspace.yaml</code> contract.
+            </p>
+
+            <div class="api-base-card">
+              <div class="api-base-field">
+                <span class="api-label">API ROOT</span>
+                <input id="apiBase" type="text" spellcheck="false" aria-label="API root URL" />
+                <p id="apiBaseHint">
+                  Examples below use this value (the root already ends with <code>/v1</code>).
+                  Override <code>window.FLOWSPACE_API_BASE</code> in <code>config.js</code> for
+                  cross-origin or prefixed deployments.
+                </p>
+              </div>
+              <button
+                class="icon-btn"
+                id="copyBase"
+                data-copy-source="base"
+                title="Copy API root"
+                aria-label="Copy API root"
+              >
+                <svg class="ic"><use href="#i-copy" /></svg>
+              </button>
+            </div>
+
+            <div class="api-stats">
+              <div class="api-stat"><strong id="statOps">28</strong><span>operations</span></div>
+              <div class="api-stat"><strong id="statPaths">18</strong><span>paths</span></div>
+              <div class="api-stat"><strong id="statSse">2</strong><span>SSE streams</span></div>
+              <div class="api-stat"><strong id="statSchemas">25</strong><span>schemas</span></div>
+            </div>
+          </section>
+
+          <section class="api-section" id="conventions">
+            <div class="api-section-head">
+              <div>
+                <div class="eyebrow">BEFORE YOU CALL</div>
+                <h2>Conventions</h2>
+              </div>
+              <span class="api-section-note">Applies to every operation</span>
+            </div>
+            <div class="api-card-grid">
+              <article class="api-info-card">
+                <h3>Owner, not a token</h3>
+                <p>
+                  <code>X-Owner</code> is an optional owner selector. The server falls back to
+                  <code>FLOWSPACE_OWNER</code>, then <code>local</code>. There is no bearer token
+                  requirement; deploy an authenticating gateway that injects a verified owner for
+                  multi-tenant isolation. <code>GET /v1/me</code> echoes the resolved owner.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Correlation</h3>
+                <p>
+                  Send <code>X-Request-Id</code> to correlate logs, or let the server generate one.
+                  It is echoed back and included in error responses. Allowed CORS request headers
+                  are <code>Content-Type</code>, <code>X-Owner</code>, and
+                  <code>X-Request-Id</code>.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Pagination</h3>
+                <p>
+                  Only <code>listWorkspaces</code> is paged, with <code>limit</code> (default 100,
+                  max 1000) and <code>offset</code> (default 0, max 1,000,000). Out-of-range values
+                  are clamped, never rejected. Other collections return unpaged arrays in v1.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Idempotency</h3>
+                <p>
+                  <code>POST /v1/workspaces</code> with a caller-chosen <code>id</code> is
+                  idempotent per owner (<code>201</code> then <code>200</code>). Uploads replace by
+                  path. Prompts, sessions, tasks, mkdir, move, and memory search are
+                  <strong>not</strong> idempotent — do not blindly retry them.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Streaming</h3>
+                <p>
+                  Session and task <code>/events</code> endpoints return long-lived
+                  <code>text/event-stream</code> responses. Use <code>EventSource</code> or a
+                  streaming reader; terminal failures arrive as <code>error</code> events, not as
+                  non-2xx responses to the prompt request.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Binary files</h3>
+                <p>
+                  Uploads send the raw file bytes as <code>application/octet-stream</code> — no
+                  multipart and no presigned URLs. Oversized bodies get <code>413</code>. Downloads
+                  stream <code>application/octet-stream</code> back.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Versioning</h3>
+                <p>
+                  <code>/v1</code> evolves additively only; breaking changes require
+                  <code>/v2</code>. Clients must tolerate unknown response enum values and
+                  undocumented <code>500</code> responses. Paths and operation ids are frozen.
+                </p>
+              </article>
+              <article class="api-info-card">
+                <h3>Deployment boundaries</h3>
+                <p>
+                  <code>FLOWSPACE_BASE_PATH</code> mounts the API under a prefix (for example
+                  <code>/v1/flowspace/v1/...</code>). CORS is off by default and allowlists exact
+                  origins. <code>/healthz</code> is an unauthenticated probe outside the contract.
+                </p>
+              </article>
+            </div>
+
+            <div class="api-code-block api-envelope">
+              <div class="api-code-head">
+                <span
+                  ><svg class="ic"><use href="#i-code" /></svg> Error envelope</span
+                >
+                <button class="api-copy-btn" data-copy-source="envelope">Copy</button>
+              </div>
+              <pre class="api-code"><code id="envelopeCode">{
+  "code": 404,
+  "message": "not found",
+  "error": "not_found",
+  "request_id": "req_01H…"
+}</code></pre>
+              <p class="api-code-note">
+                Every non-2xx JSON response uses this shape. Branch on <code>error</code>, never on
+                the human-readable <code>message</code>. <code>500</code> messages are deliberately
+                generic.
+              </p>
+            </div>
+          </section>
+
+          <section class="api-section" id="endpoints">
+            <div class="api-section-head">
+              <div>
+                <div class="eyebrow">OPERATIONS</div>
+                <h2>Endpoints</h2>
+              </div>
+              <span class="api-section-note" id="resultCount">28 of 28 operations</span>
+            </div>
+            <div id="endpointGroups"></div>
+            <div class="api-empty" id="apiEmpty" hidden>
+              <svg class="ic"><use href="#i-search" /></svg>
+              <strong>No matching operations</strong>
+              <p>Try a different method filter or a broader search term.</p>
+              <button class="btn btn-secondary sm" id="clearFilters">Clear filters</button>
+            </div>
+          </section>
+
+          <section class="api-section" id="schemas">
+            <div class="api-section-head">
+              <div>
+                <div class="eyebrow">DATA MODEL</div>
+                <h2>Schemas</h2>
+              </div>
+              <span class="api-section-note" id="schemaCount">29 schemas</span>
+            </div>
+            <label class="api-search api-schema-search">
+              <svg class="ic"><use href="#i-search" /></svg>
+              <input
+                id="schemaSearch"
+                type="search"
+                placeholder="Filter schemas or fields…"
+                autocomplete="off"
+              />
+            </label>
+            <div class="api-schema-grid" id="schemaGrid"></div>
+          </section>
+
+          <footer class="api-foot">
+            <span>flowspace API · generated snapshot of the OpenAPI contract</span>
+            <a href="#overview">Back to top ↑</a>
+          </footer>
+        </div>
+      </main>
+    </div>
+
+    <div class="toast-stack" id="toasts"></div>
+
+    <script src="/config.js"></script>
+    <script>
+      /* Endpoint + schema catalog below is a snapshot of
+       * server/openapi/flowspace.yaml (OpenAPI 3.0.3). Update this snapshot
+       * whenever the spec changes; the YAML remains the single source of truth. */
+      const API_DATA = {
+        title: 'flowspace API',
+        version: '0.1.0',
+        openapi: '3.0.3',
+        operationCount: 28,
+        pathCount: 18,
+        operations: [
+          {
+            id: 'getMe',
+            group: 'identity',
+            method: 'GET',
+            path: '/v1/me',
+            summary: 'Identity of the authenticated principal',
+            description: '',
+            params: [],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Identity',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'listWorkspaces',
+            group: 'workspaces',
+            method: 'GET',
+            path: '/v1/workspaces',
+            summary: 'List workspaces owned by the caller',
+            description: '',
+            params: [
+              {
+                name: 'limit',
+                in: 'query',
+                required: false,
+                type: 'integer',
+                description:
+                  'Page size. Values above the maximum are clamped (not rejected) to keep responses bounded; values below 1 fall back to the default.',
+                constraints: 'default: 100 · range: 1..1000',
+              },
+              {
+                name: 'offset',
+                in: 'query',
+                required: false,
+                type: 'integer',
+                description:
+                  'Zero-based offset, clamped to the documented maximum. Offset paging is the v1 mechanism; it is positional, so concurrent writes may shift results. Clients should treat the returned `total` as informational.',
+                constraints: 'default: 0 · range: 0..1000000',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'WorkspaceList',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'createWorkspace',
+            group: 'workspaces',
+            method: 'POST',
+            path: '/v1/workspaces',
+            summary: 'Create a workspace',
+            description:
+              'Without `id`, the server generates the workspace id (`ws_<ULID>`). With `id`, the caller chooses the id (must satisfy the workspace id whitelist; used by host applications to reuse their own ids). The create is idempotent per owner: if a workspace with the same id already exists and is owned by the caller, it is returned unchanged with 200. An id owned by another principal yields 404 (existence is not leaked).',
+            params: [],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'WorkspaceCreate',
+              },
+            },
+            responses: [
+              {
+                status: '200',
+                description: 'OK (idempotent hit: the workspace already existed)',
+                content: {
+                  media: 'application/json',
+                  schema: 'Workspace',
+                },
+              },
+              {
+                status: '201',
+                description: 'Created',
+                content: {
+                  media: 'application/json',
+                  schema: 'Workspace',
+                },
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'getWorkspace',
+            group: 'workspaces',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}',
+            summary: 'Get a workspace',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Workspace',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'updateWorkspace',
+            group: 'workspaces',
+            method: 'PATCH',
+            path: '/v1/workspaces/{workspaceId}',
+            summary: 'Rename a workspace',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'WorkspaceUpdate',
+              },
+            },
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Workspace',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'deleteWorkspace',
+            group: 'workspaces',
+            method: 'DELETE',
+            path: '/v1/workspaces/{workspaceId}',
+            summary:
+              'Delete a workspace. Cancels active sessions and purges the workspace content and engine-sync prefixes from object storage. Irreversible.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '204',
+                description: 'Deleted',
+                content: null,
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'listFiles',
+            group: 'files',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/files',
+            summary: 'List files / stat a path in the workspace content tree',
+            description:
+              "Without `recursive`, lists one directory level (virtual directories derive from key prefixes). With `recursive`, walks the subtree. A path pointing at a single file returns that file's entry. Hidden directories (`.workspace/`, `.soothe/` and any deployment `FLOWSPACE_HIDDEN_DIRS` entries) are engine-private sync state and are never listed, at any depth; reading one reports 404.",
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'path',
+                in: 'query',
+                required: false,
+                type: 'string',
+                description:
+                  'Workspace-relative path. `""` (omitted) is the workspace root. Absolute paths and `..` traversal are rejected.',
+                constraints: 'default: ""',
+              },
+              {
+                name: 'recursive',
+                in: 'query',
+                required: false,
+                type: 'boolean',
+                description: '',
+                constraints: 'default: false',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'FileEntryList',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'deleteFiles',
+            group: 'files',
+            method: 'DELETE',
+            path: '/v1/workspaces/{workspaceId}/files',
+            summary: 'Delete a file, or a directory when `recursive=true`',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'path',
+                in: 'query',
+                required: true,
+                type: 'string',
+                description:
+                  'Workspace-relative path. Absolute paths and `..` traversal are rejected.',
+                constraints: '',
+              },
+              {
+                name: 'recursive',
+                in: 'query',
+                required: false,
+                type: 'boolean',
+                description: '',
+                constraints: 'default: false',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '204',
+                description: 'Deleted',
+                content: null,
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'downloadFile',
+            group: 'files',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/files/content',
+            summary: 'Download a file',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'path',
+                in: 'query',
+                required: true,
+                type: 'string',
+                description:
+                  'Workspace-relative path. Absolute paths and `..` traversal are rejected.',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'File bytes',
+                content: {
+                  media: 'application/octet-stream',
+                  schema: 'binary',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'uploadFile',
+            group: 'files',
+            method: 'PUT',
+            path: '/v1/workspaces/{workspaceId}/files/content',
+            summary:
+              'Upload (create or overwrite) a file at `path`. Parent directories are implicit. The raw request body is the file content.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'path',
+                in: 'query',
+                required: true,
+                type: 'string',
+                description:
+                  'Workspace-relative path. Absolute paths and `..` traversal are rejected.',
+                constraints: '',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/octet-stream',
+                schema: 'binary',
+              },
+            },
+            responses: [
+              {
+                status: '201',
+                description: 'Uploaded',
+                content: {
+                  media: 'application/json',
+                  schema: 'FileEntry',
+                },
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: true,
+          },
+          {
+            id: 'moveFile',
+            group: 'files',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/files/move',
+            summary: 'Move or rename a file or directory',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'FileMove',
+              },
+            },
+            responses: [
+              {
+                status: '204',
+                description: 'Moved',
+                content: null,
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'mkdir',
+            group: 'files',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/files/mkdir',
+            summary: 'Create a directory (writes a zero-byte directory marker)',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'FileMkdir',
+              },
+            },
+            responses: [
+              {
+                status: '204',
+                description: 'Created',
+                content: null,
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'listSessions',
+            group: 'sessions',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/sessions',
+            summary: 'List sessions in the workspace',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'SessionList',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'createSession',
+            group: 'sessions',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/sessions',
+            summary:
+              'Create an agent session in the workspace. The ACP agent session is established lazily on the first prompt.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: false,
+              content: {
+                media: 'application/json',
+                schema: 'SessionCreate',
+              },
+            },
+            responses: [
+              {
+                status: '201',
+                description: 'Created',
+                content: {
+                  media: 'application/json',
+                  schema: 'Session',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'getSession',
+            group: 'sessions',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}',
+            summary: 'Get a session',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Session',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'updateSession',
+            group: 'sessions',
+            method: 'PATCH',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}',
+            summary: 'Update mutable session fields',
+            description:
+              'Partial update of a session. `name` is the first mutable field; the request schema is additive, so future fields can be introduced without a new operation. Omitted fields are left unchanged. An in-flight turn is not affected. A successful rename is also published on the session event stream as `session_updated`.',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'SessionUpdate',
+              },
+            },
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Session',
+                },
+              },
+              {
+                status: '400',
+                description: 'Bad request',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'deleteSession',
+            group: 'sessions',
+            method: 'DELETE',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}',
+            summary:
+              'Delete a session. Cancels any in-flight turn first. The persisted transcript is removed; workspace files are untouched.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '204',
+                description: 'Deleted',
+                content: null,
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'promptSession',
+            group: 'sessions',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}/prompt',
+            summary: 'Send a prompt; runs one agent turn asynchronously',
+            description:
+              '202: the turn is running. Stream `GET .../events` for live deltas and the terminal `complete` / `error` event. 409 if a turn is already in flight on this session. 429 if the service-wide concurrent turn limit is reached (retry).',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'SessionPrompt',
+              },
+            },
+            responses: [
+              {
+                status: '202',
+                description: 'Turn accepted',
+                content: {
+                  media: 'application/json',
+                  schema: 'TurnAccepted',
+                },
+              },
+              {
+                status: '409',
+                description: 'Conflict',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '429',
+                description: 'Too many concurrent agent turns service-wide (retryable)',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'getSessionEvents',
+            group: 'sessions',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}/events',
+            summary: 'SSE stream of session turn events',
+            description:
+              'Emits `delta`, `thinking_step`, `status` while a turn runs, then a terminal `complete` or `error` event. After a completed turn, the first connection replays the last reply once. A session rename (manual or agent-generated) emits an additional `session_updated` event whose payload is a JSON object with the new `name`. Clients should also treat `GET .../sessions/{sessionId}` as authoritative.',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'SSE event stream',
+                content: {
+                  media: 'text/event-stream',
+                  schema: '',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: true,
+            binary: false,
+          },
+          {
+            id: 'cancelSession',
+            group: 'sessions',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}/cancel',
+            summary: 'Cancel the in-flight turn on a session',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '204',
+                description: 'Cancel requested',
+                content: null,
+              },
+              {
+                status: '409',
+                description: 'Conflict',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'resetSession',
+            group: 'sessions',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}/reset',
+            summary:
+              'Reset a session: the next prompt starts a fresh ACP agent session. Workspace files are preserved.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'Reset',
+                content: {
+                  media: 'application/json',
+                  schema: 'Session',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'listSessionMessages',
+            group: 'sessions',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/sessions/{sessionId}/messages',
+            summary: 'Persisted transcript of the session (prompts, replies, errors)',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'sessionId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'SessionMessageList',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'listTasks',
+            group: 'tasks',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/tasks',
+            summary: 'List tasks in the workspace',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'TaskList',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'createTask',
+            group: 'tasks',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/tasks',
+            summary: 'Queue a one-shot agent task (runs in a fresh agent session)',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'TaskCreate',
+              },
+            },
+            responses: [
+              {
+                status: '201',
+                description: 'Created (queued)',
+                content: {
+                  media: 'application/json',
+                  schema: 'Task',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'getTask',
+            group: 'tasks',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/tasks/{taskId}',
+            summary: 'Get a task',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'taskId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: 'Task id',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'Task',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'deleteTask',
+            group: 'tasks',
+            method: 'DELETE',
+            path: '/v1/workspaces/{workspaceId}/tasks/{taskId}',
+            summary: 'Cancel (if running) and delete a task',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'taskId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: 'Task id',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '204',
+                description: 'Deleted',
+                content: null,
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+          {
+            id: 'getTaskEvents',
+            group: 'tasks',
+            method: 'GET',
+            path: '/v1/workspaces/{workspaceId}/tasks/{taskId}/events',
+            summary: 'SSE stream of task execution events',
+            description:
+              'Event vocabulary: `status`, `delta`, `thinking_step`, `complete`, `error`, and `event` — raw agent protocol updates (tool calls and their content) passed through verbatim as JSON for observability.',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'taskId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: 'Task id',
+                constraints: '',
+              },
+            ],
+            body: null,
+            responses: [
+              {
+                status: '200',
+                description: 'SSE event stream',
+                content: {
+                  media: 'text/event-stream',
+                  schema: '',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: true,
+            binary: false,
+          },
+          {
+            id: 'searchMemory',
+            group: 'memory',
+            method: 'POST',
+            path: '/v1/workspaces/{workspaceId}/memory/search',
+            summary:
+              'Semantic search over the workspace session memory (pgvector). Requires an embedding provider to be configured on the server.',
+            description: '',
+            params: [
+              {
+                name: 'workspaceId',
+                in: 'path',
+                required: true,
+                type: 'string',
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+            body: {
+              required: true,
+              content: {
+                media: 'application/json',
+                schema: 'MemorySearchRequest',
+              },
+            },
+            responses: [
+              {
+                status: '200',
+                description: 'OK',
+                content: {
+                  media: 'application/json',
+                  schema: 'MemorySearchResponse',
+                },
+              },
+              {
+                status: '404',
+                description: 'Not found',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+              {
+                status: '503',
+                description:
+                  'A required backend capability is unavailable or not configured (for example vector memory without an embedding provider).',
+                content: {
+                  media: 'application/json',
+                  schema: 'Error',
+                },
+              },
+            ],
+            sse: false,
+            binary: false,
+          },
+        ],
+        schemas: [
+          {
+            name: 'WorkspaceId',
+            type: 'string',
+            description: '',
+            required: [],
+            properties: [],
+          },
+          {
+            name: 'SessionId',
+            type: 'string',
+            description: '',
+            required: [],
+            properties: [],
+          },
+          {
+            name: 'Identity',
+            type: 'object',
+            description: '',
+            required: ['ownerId', 'kind'],
+            properties: [
+              {
+                name: 'ownerId',
+                type: 'string',
+                required: true,
+                description:
+                  'Effective owner resolved by the flowspace owner resolver: the `X-Owner` header value, or `FLOWSPACE_OWNER` env var, defaulting to `local` when neither is set.',
+                constraints: '',
+              },
+              {
+                name: 'kind',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: user, service',
+              },
+            ],
+          },
+          {
+            name: 'Workspace',
+            type: 'object',
+            description: '',
+            required: ['id', 'name', 'status', 'createdAt', 'updatedAt'],
+            properties: [
+              {
+                name: 'id',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'name',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'status',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: active',
+              },
+              {
+                name: 'createdAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+              {
+                name: 'updatedAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+            ],
+          },
+          {
+            name: 'WorkspaceCreate',
+            type: 'object',
+            description: '',
+            required: ['name'],
+            properties: [
+              {
+                name: 'name',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'length: 1..200',
+              },
+              {
+                name: 'id',
+                type: 'string',
+                required: false,
+                description:
+                  'Optional caller-chosen workspace id (idempotent ensure). Must satisfy the workspace id whitelist — it doubles as the ACP cwd and the S3 content prefix, so the pattern is strict.',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+            ],
+          },
+          {
+            name: 'WorkspaceUpdate',
+            type: 'object',
+            description: '',
+            required: [],
+            properties: [
+              {
+                name: 'name',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'length: 1..200',
+              },
+            ],
+          },
+          {
+            name: 'WorkspaceList',
+            type: 'object',
+            description: '',
+            required: ['workspaces', 'total'],
+            properties: [
+              {
+                name: 'workspaces',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'total',
+                type: 'integer',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'FileEntry',
+            type: 'object',
+            description: '',
+            required: ['path', 'type'],
+            properties: [
+              {
+                name: 'path',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'type',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: file, directory',
+              },
+              {
+                name: 'size',
+                type: 'integer',
+                required: false,
+                description: '',
+                constraints: 'format: int64',
+              },
+              {
+                name: 'lastModified',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'format: date-time',
+              },
+            ],
+          },
+          {
+            name: 'FileEntryList',
+            type: 'object',
+            description: '',
+            required: ['entries'],
+            properties: [
+              {
+                name: 'entries',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'FileMove',
+            type: 'object',
+            description: '',
+            required: ['from', 'to'],
+            properties: [
+              {
+                name: 'from',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'to',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'FileMkdir',
+            type: 'object',
+            description: '',
+            required: ['path'],
+            properties: [
+              {
+                name: 'path',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'Session',
+            type: 'object',
+            description: '',
+            required: ['id', 'workspaceId', 'name', 'status', 'createdAt'],
+            properties: [
+              {
+                name: 'id',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'workspaceId',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$',
+              },
+              {
+                name: 'name',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'status',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: idle, running, failed',
+              },
+              {
+                name: 'agentSessionId',
+                type: 'string',
+                required: false,
+                description: 'ACP agent session id (empty until the first prompt)',
+                constraints: '',
+              },
+              {
+                name: 'resetCount',
+                type: 'integer',
+                required: false,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'lastUsedAt',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'format: date-time · nullable',
+              },
+              {
+                name: 'createdAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+            ],
+          },
+          {
+            name: 'SessionCreate',
+            type: 'object',
+            description: '',
+            required: [],
+            properties: [
+              {
+                name: 'name',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'length: 0..200',
+              },
+            ],
+          },
+          {
+            name: 'SessionUpdate',
+            type: 'object',
+            description:
+              'Mutable session fields. All properties are optional; omitted fields are left unchanged. Additional properties may be introduced additively.',
+            required: [],
+            properties: [
+              {
+                name: 'name',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'length: 1..200',
+              },
+            ],
+          },
+          {
+            name: 'SessionReference',
+            type: 'object',
+            description:
+              "A structured reference attached to a prompt, resolved and rendered by the server into the agent's context. Reference kinds are additive: new enum values may be introduced without a new operation. The server rejects kinds it cannot resolve with 400 so a client fails loudly rather than silently losing a reference.",
+            required: ['type', 'path'],
+            properties: [
+              {
+                name: 'type',
+                type: 'string',
+                required: true,
+                description:
+                  'Reference kind. `workspace_file` points at a path inside the workspace file tree.',
+                constraints: 'enum: workspace_file',
+              },
+              {
+                name: 'path',
+                type: 'string',
+                required: true,
+                description:
+                  'For `workspace_file`: a workspace-relative path. Absolute paths, `..` traversal, hidden directories (`.workspace/`, `.soothe/` and any `FLOWSPACE_HIDDEN_DIRS` entries) and NUL bytes are rejected.',
+                constraints: 'length: 1..1024',
+              },
+            ],
+          },
+          {
+            name: 'SessionList',
+            type: 'object',
+            description: '',
+            required: ['sessions'],
+            properties: [
+              {
+                name: 'sessions',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'SessionPrompt',
+            type: 'object',
+            description: '',
+            required: ['message'],
+            properties: [
+              {
+                name: 'message',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'length: 1..∞',
+              },
+              {
+                name: 'images',
+                type: 'array<object>',
+                required: false,
+                description: '',
+                constraints: 'max items: 8',
+              },
+              {
+                name: 'references',
+                type: 'array<object>',
+                required: false,
+                description:
+                  'Optional structured references (for example workspace files picked with `@` in a client). The server validates each path, renders the references into the prompt text, and passes the structured list in the ACP request `_meta` under `flowspace.references`. Duplicates are removed; invalid paths or unknown kinds fail with 400.',
+                constraints: 'max items: 16',
+              },
+              {
+                name: 'hints',
+                type: 'object',
+                required: false,
+                description:
+                  'Optional structured turn hints. Mapped losslessly onto the ACP prompt request `_meta` (namespace `flowspace`) and, where useful, onto prompt-text routing instructions.',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'TurnHints',
+            type: 'object',
+            description:
+              'Optional structured turn hints. Mapped losslessly onto the ACP prompt request `_meta` (namespace `flowspace`) and, where useful, onto prompt-text routing instructions.',
+            required: [],
+            properties: [
+              {
+                name: 'intentHint',
+                type: 'string',
+                required: false,
+                description: 'Routing hint for the turn.',
+                constraints: 'enum: agent, text_completion, image_to_text, ocr, embed',
+              },
+              {
+                name: 'preferredSubagent',
+                type: 'string',
+                required: false,
+                description:
+                  'Requested subagent. `deep_research` prepends a research-report routing prefix to the prompt text (generic ACP agents cannot route subagents themselves).',
+                constraints: '',
+              },
+              {
+                name: 'intakeScope',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'interactionMode',
+                type: 'string',
+                required: false,
+                description: '`ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint).',
+                constraints: 'enum: ask, agent, plan',
+              },
+              {
+                name: 'responseSchema',
+                type: 'object',
+                required: false,
+                description: 'JSON schema the reply is expected to satisfy.',
+                constraints: 'free-form object',
+              },
+              {
+                name: 'responseSchemaName',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'responseSchemaStrict',
+                type: 'boolean',
+                required: false,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'execution',
+                type: 'object',
+                required: false,
+                description: 'Per-turn fan-out controls (explicit directive, concurrency and branch width).',
+                constraints: 'see ExecutionHints',
+              },
+            ],
+          },
+          {
+            name: 'ExecutionHints',
+            type: 'object',
+            description:
+              'Optional per-turn fan-out controls. `fanout` is realized as an exact prompt-text directive; the two numeric fields are forwarded under `flowspace.execution` in the ACP `_meta` and are advisory. Finer soothe budgets stay in the agent YAML config.',
+            required: [],
+            properties: [
+              { name: 'fanout', type: 'string', required: false, description: 'Explicit parallel decomposition directive (`beams` / `subagents` append the exact phrase to the prompt text).', constraints: 'enum: auto, beams, subagents' },
+              { name: 'maxParallelSteps', type: 'integer', required: false, description: 'Concurrent plan steps per execute batch; 0 = unlimited.', constraints: '0..64' },
+              { name: 'maxBranchRoot', type: 'integer', required: false, description: 'Maximum parallel branches from one decomposition.', constraints: '1..50' },
+            ],
+          },
+          {
+            name: 'Task',
+            type: 'object',
+            description: '',
+            required: ['id', 'workspaceId', 'actionLabel', 'status', 'createdAt', 'updatedAt'],
+            properties: [
+              {
+                name: 'id',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'workspaceId',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'actionLabel',
+                type: 'string',
+                required: true,
+                description: 'The one-shot instruction sent to a fresh agent session.',
+                constraints: '',
+              },
+              {
+                name: 'status',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: queued, running, completed, failed, aborted',
+              },
+              {
+                name: 'progress',
+                type: 'integer',
+                required: false,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'result',
+                type: 'string',
+                required: false,
+                description: 'Final reply text captured from the ephemeral agent session.',
+                constraints: 'nullable',
+              },
+              {
+                name: 'error',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'nullable',
+              },
+              {
+                name: 'hints',
+                type: 'object',
+                required: false,
+                description:
+                  'Optional structured turn hints. Mapped losslessly onto the ACP prompt request `_meta` (namespace `flowspace`) and, where useful, onto prompt-text routing instructions.',
+                constraints: 'nullable',
+              },
+              {
+                name: 'createdAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+              {
+                name: 'updatedAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+              {
+                name: 'finishedAt',
+                type: 'string',
+                required: false,
+                description: '',
+                constraints: 'format: date-time · nullable',
+              },
+            ],
+          },
+          {
+            name: 'TaskCreate',
+            type: 'object',
+            description: '',
+            required: ['actionLabel'],
+            properties: [
+              {
+                name: 'actionLabel',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'length: 1..∞',
+              },
+              {
+                name: 'hints',
+                type: 'object',
+                required: false,
+                description:
+                  'Optional structured turn hints. Mapped losslessly onto the ACP prompt request `_meta` (namespace `flowspace`) and, where useful, onto prompt-text routing instructions.',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'TaskList',
+            type: 'object',
+            description: '',
+            required: ['tasks'],
+            properties: [
+              {
+                name: 'tasks',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'MemorySearchRequest',
+            type: 'object',
+            description: '',
+            required: ['query'],
+            properties: [
+              {
+                name: 'query',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'length: 1..∞',
+              },
+              {
+                name: 'sessionId',
+                type: 'string',
+                required: false,
+                description: 'Restrict the search to one session (optional).',
+                constraints: '',
+              },
+              {
+                name: 'limit',
+                type: 'integer',
+                required: false,
+                description: '',
+                constraints: 'default: 10 · range: 1..100',
+              },
+            ],
+          },
+          {
+            name: 'MemorySearchResult',
+            type: 'object',
+            description: '',
+            required: ['messageId', 'sessionId', 'role', 'content', 'score', 'createdAt'],
+            properties: [
+              {
+                name: 'messageId',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'sessionId',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'role',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'content',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'score',
+                type: 'number',
+                required: true,
+                description: 'Cosine similarity (1 - cosine distance), higher is better.',
+                constraints: 'format: float',
+              },
+              {
+                name: 'createdAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+            ],
+          },
+          {
+            name: 'MemorySearchResponse',
+            type: 'object',
+            description: '',
+            required: ['results'],
+            properties: [
+              {
+                name: 'results',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'TurnAccepted',
+            type: 'object',
+            description: '',
+            required: ['accepted'],
+            properties: [
+              {
+                name: 'accepted',
+                type: 'boolean',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'SessionMessage',
+            type: 'object',
+            description: '',
+            required: ['id', 'role', 'content', 'createdAt'],
+            properties: [
+              {
+                name: 'id',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'role',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'enum: user, assistant, error',
+              },
+              {
+                name: 'content',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+              {
+                name: 'metadata',
+                type: 'object',
+                required: false,
+                description:
+                  'Turn execution metadata (assistant/error rows only): `started_at`, `completed_at`, `duration_ms`, `status` (`completed` | `failed`), and `error_message` on failures.',
+                constraints: 'nullable · free-form object',
+              },
+              {
+                name: 'createdAt',
+                type: 'string',
+                required: true,
+                description: '',
+                constraints: 'format: date-time',
+              },
+            ],
+          },
+          {
+            name: 'SessionMessageList',
+            type: 'object',
+            description: '',
+            required: ['messages'],
+            properties: [
+              {
+                name: 'messages',
+                type: 'array<object>',
+                required: true,
+                description: '',
+                constraints: '',
+              },
+            ],
+          },
+          {
+            name: 'Error',
+            type: 'object',
+            description:
+              'Uniform envelope for every non-2xx JSON response. `code` is the HTTP status as an integer (historical field, kept for compatibility); `error` is a stable machine-readable code; `request_id` correlates the failure with server logs. Optional fields may be absent — clients MUST NOT require them and MUST NOT branch on the human-readable `message`.',
+            required: ['message'],
+            properties: [
+              {
+                name: 'code',
+                type: 'integer',
+                required: false,
+                description: 'HTTP status code (legacy numeric form, kept for compatibility).',
+                constraints: '',
+              },
+              {
+                name: 'message',
+                type: 'string',
+                required: true,
+                description: 'Human-readable summary; never contains internal error details.',
+                constraints: '',
+              },
+              {
+                name: 'error',
+                type: 'string',
+                required: false,
+                description:
+                  'Stable machine-readable code, e.g. `invalid_argument`, `not_found`, `conflict`, `too_many_requests`, `service_unavailable`, `internal`. Optional for additive compatibility; new values may be added.',
+                constraints: '',
+              },
+              {
+                name: 'request_id',
+                type: 'string',
+                required: false,
+                description: 'Opaque identifier echoed in server logs for support correlation.',
+                constraints: '',
+              },
+            ],
+          },
+        ],
+      };
+      (function () {
+        'use strict';
+
+        const $ = (s, r = document) => r.querySelector(s);
+        const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+        const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"></use></svg>`;
+        const esc = (v) =>
+          String(v == null ? '' : v).replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+          );
+        const inline = (text) =>
+          esc(text).replace(/`([^`]+)`/g, '<code class="api-code-inline">$1</code>');
+        const methodClass = (m) => 'm-' + String(m).toLowerCase();
+        const statusClass = (s) => 's-' + String(s).charAt(0);
+
+        const GROUPS = [
+          {
+            id: 'identity',
+            title: 'Identity',
+            blurb: 'Resolve the effective owner and principal kind.',
+          },
+          {
+            id: 'workspaces',
+            title: 'Workspaces',
+            blurb: 'Create, list, rename, and delete isolated workspaces.',
+          },
+          {
+            id: 'files',
+            title: 'Files',
+            blurb: 'Browse, upload, download, move, and delete the shared content tree.',
+          },
+          {
+            id: 'sessions',
+            title: 'Sessions',
+            blurb: 'Manage agent sessions, prompts, transcripts, and live turn events.',
+          },
+          {
+            id: 'tasks',
+            title: 'Tasks',
+            blurb: 'Queue one-shot agent tasks and follow their execution stream.',
+          },
+          {
+            id: 'memory',
+            title: 'Memory',
+            blurb: 'Semantic search over persisted session memory (pgvector).',
+          },
+        ];
+
+        const BODY_EXAMPLES = {
+          createWorkspace: `{
+  "name": "demo",
+  "id": "ws_demo"
+}`,
+          updateWorkspace: `{
+  "name": "renamed"
+}`,
+          createSession: `{
+  "name": "New Session"
+}`,
+          updateSession: `{
+  "name": "Research notes"
+}`,
+          promptSession: `{
+  "message": "Summarize the files in this workspace",
+  "references": [
+    { "type": "workspace_file", "path": "README.md" }
+  ],
+  "hints": {
+    "interactionMode": "agent",
+    "execution": { "fanout": "beams", "maxParallelSteps": 6, "maxBranchRoot": 5 }
+  }
+}`,
+          moveFile: `{
+  "from": "drafts/notes.md",
+  "to": "docs/notes.md"
+}`,
+          mkdir: `{
+  "path": "docs"
+}`,
+          createTask: `{
+  "actionLabel": "Generate a weekly report",
+  "hints": {
+    "interactionMode": "agent",
+    "execution": { "fanout": "subagents", "maxParallelSteps": 4 }
+  }
+}`,
+          searchMemory: `{
+  "query": "deployment notes",
+  "sessionId": "ses_demo",
+  "limit": 10
+}`,
+        };
+
+        const SAMPLE_QUERIES = {
+          listWorkspaces: 'limit=100&offset=0',
+          listFiles: 'path=&recursive=false',
+          deleteFiles: 'path=docs/old.txt&recursive=true',
+          downloadFile: 'path=docs/report.md',
+          uploadFile: 'path=docs/report.md',
+        };
+
+        const PARAM_DESCRIPTIONS = {
+          workspaceId: 'Workspace id — also the S3 content prefix and ACP working directory.',
+          sessionId: 'Session id returned by `createSession`.',
+          taskId: 'Task id returned by `createTask`.',
+          recursive: 'Walk the full subtree instead of one directory level.',
+          limit: 'Page size; out-of-range values are clamped.',
+          offset: 'Zero-based offset; paging is positional.',
+        };
+
+        const NOTES = {
+          createWorkspace:
+            'With a caller-chosen `id`, the create is idempotent per owner: `201` on first create, `200` on replay, `404` if another owner holds the id.',
+          listWorkspaces:
+            'Offset paging is positional and `total` is informational; out-of-range values are clamped.',
+          listFiles:
+            'Without `recursive`, one directory level is listed; with it, the whole subtree is walked. A path to a single file returns that file entry.',
+          deleteFiles:
+            'Deleting a directory requires `recursive=true`; otherwise the server returns `400`.',
+          uploadFile:
+            'The raw request body is the file content (`application/octet-stream`). Parent directories are implicit; uploads are limited by `FLOWSPACE_MAX_UPLOAD_BYTES` and are idempotent by path for identical content.',
+          createSession: 'The ACP agent session is established lazily on the first prompt.',
+          updateSession:
+            'Partial update with no required fields; an in-flight turn is unaffected. Publishes a `session_updated` SSE event.',
+          promptSession:
+            '`202` means the turn is running — subscribe to `/events` for deltas and the terminal `complete` / `error`. `409` means a turn is already in flight, `429` is a retryable service-wide limit. Not idempotent.',
+          getSessionEvents:
+            'Events: `status`, `delta`, `thinking_step`, `complete`, `error`, `session_updated`. Late subscribers replay the last reply once. Treat `GET .../sessions/{id}` as authoritative for names.',
+          cancelSession: '`409` if there is no active turn to cancel.',
+          resetSession:
+            'The next prompt starts a fresh ACP agent session; workspace files are preserved.',
+          listSessionMessages: 'Returns the full persisted transcript as an unpaged array.',
+          createTask: 'Best-effort immediate dispatch with a scan-loop backstop. Not idempotent.',
+          getTaskEvents:
+            'Adds `event` — raw agent protocol updates passed through as JSON for observability. Terminal tasks replay `complete` or `error`.',
+          searchMemory:
+            'Requires an embedding provider; `503` signals vector memory is not configured or the provider is unreachable.',
+          deleteWorkspace:
+            'Irreversible: cancels active sessions and purges workspace content plus engine-sync object prefixes.',
+        };
+
+        const OPS = API_DATA.operations;
+        const OPS_BY_ID = new Map(OPS.map((o) => [o.id, o]));
+        const SCHEMA_BY_NAME = new Map(API_DATA.schemas.map((s) => [s.name, s]));
+        const state = { query: '', method: 'ALL' };
+
+        const configuredBase =
+          (window.FLOWSPACE_API_BASE && String(window.FLOWSPACE_API_BASE).trim()) ||
+          (document.body.getAttribute('data-api-base') || '').trim() ||
+          '/v1';
+        const fallbackBase = new URL(configuredBase, location.href).href.replace(/\/+$/, '');
+        let base = fallbackBase;
+
+        function shq(s) {
+          return "'" + String(s).replace(/'/g, "'\\''") + "'";
+        }
+
+        // Spec paths carry the /v1 prefix; the configured API root already ends
+        // with /v1, so examples join the remainder of the path only.
+        function samplePath(op) {
+          let path = op.path
+            .replace(/^\/v1/, '')
+            .replace(/\{workspaceId\}/g, 'ws_demo')
+            .replace(/\{sessionId\}/g, 'ses_demo')
+            .replace(/\{taskId\}/g, 'task_demo');
+          const q = SAMPLE_QUERIES[op.id];
+          if (q) path += '?' + q;
+          return path;
+        }
+
+        function curlFor(op) {
+          const url = (base || fallbackBase).replace(/\/+$/, '') + samplePath(op);
+          const lines = [(op.sse ? 'curl -N -X ' : 'curl -X ') + op.method + ' ' + shq(url)];
+          if (op.binary) {
+            lines.push("  -H 'Content-Type: application/octet-stream'");
+            lines.push("  --data-binary '@./local-file.bin'");
+          } else if (BODY_EXAMPLES[op.id]) {
+            let oneLine = '';
+            try {
+              oneLine = JSON.stringify(JSON.parse(BODY_EXAMPLES[op.id]));
+            } catch (_) {
+              oneLine = BODY_EXAMPLES[op.id].replace(/\s+/g, ' ');
+            }
+            lines.push("  -H 'Content-Type: application/json'");
+            lines.push('  -d ' + shq(oneLine));
+          }
+          return lines.join(' \\\n');
+        }
+
+        function schemaFields(name) {
+          const s = SCHEMA_BY_NAME.get(name);
+          if (!s) return '';
+          if (!s.properties.length) {
+            return `<p class="api-muted">Scalar <code>${esc(s.type)}</code>${
+              s.description ? ' — ' + inline(s.description) : ''
+            }</p>`;
+          }
+          return `<table class="api-table"><thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead><tbody>${s.properties
+            .map(
+              (p) => `<tr>
+                <td><code>${esc(p.name)}</code>${p.required ? '<span class="api-req">required</span>' : ''}</td>
+                <td><code>${esc(p.type)}</code></td>
+                <td>${inline(p.description)}${
+                  p.constraints ? `<span class="api-constraint">${esc(p.constraints)}</span>` : ''
+                }</td>
+              </tr>`,
+            )
+            .join('')}</tbody></table>`;
+        }
+
+        function matches(op) {
+          if (state.method !== 'ALL' && op.method !== state.method) return false;
+          const q = state.query.trim().toLowerCase();
+          if (!q) return true;
+          return [
+            op.method,
+            op.path,
+            op.id,
+            op.summary,
+            op.description,
+            op.group,
+            ...op.params.map((p) => p.name),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(q);
+        }
+
+        function renderNav() {
+          const visible = OPS.filter(matches);
+          const links = [
+            { id: 'overview', label: 'Overview' },
+            { id: 'conventions', label: 'Conventions' },
+            { id: 'endpoints', label: 'Endpoints' },
+            { id: 'schemas', label: 'Schemas' },
+          ]
+            .map(
+              (l) =>
+                `<a class="api-nav-link" data-target="${esc(l.id)}" href="#${esc(l.id)}">${esc(
+                  l.label,
+                )}</a>`,
+            )
+            .join('');
+          const groups = GROUPS.map((g) => {
+            const ops = visible.filter((o) => o.group === g.id);
+            if (!ops.length) return '';
+            return `<div class="api-nav-group">
+              <a class="api-nav-label" data-target="group-${esc(g.id)}" href="#group-${esc(
+                g.id,
+              )}">${esc(g.title)} <span>${ops.length}</span></a>
+              ${ops
+                .map(
+                  (o) => `<a class="api-nav-item" data-target="${esc(o.id)}" href="#${esc(
+                    o.id,
+                  )}" title="${esc(o.method + ' ' + o.path + ' — ' + o.summary)}">
+                    <span class="api-method-mini ${methodClass(o.method)}">${esc(o.method)}</span>
+                    <span class="api-nav-path">${esc(o.id)}</span>
+                  </a>`,
+                )
+                .join('')}
+            </div>`;
+          }).join('');
+          $('#apiNav').innerHTML = links + groups;
+        }
+
+        function renderParams(op) {
+          if (!op.params.length) return '<p class="api-muted">No parameters.</p>';
+          return `<table class="api-table"><thead><tr><th>Name</th><th>In</th><th>Type</th><th>Notes</th></tr></thead><tbody>${op.params
+            .map(
+              (p) => `<tr>
+                <td><code>${esc(p.name)}</code>${p.required ? '<span class="api-req">required</span>' : ''}</td>
+                <td><span class="api-loc">${esc(p.in)}</span></td>
+                <td><code>${esc(p.type)}</code></td>
+                <td>${inline(p.description || PARAM_DESCRIPTIONS[p.name] || '') || '<span class="api-muted">—</span>'}${
+                  p.constraints ? `<span class="api-constraint">${esc(p.constraints)}</span>` : ''
+                }</td>
+              </tr>`,
+            )
+            .join('')}</tbody></table>`;
+        }
+
+        function renderBody(op) {
+          if (!op.body) return '';
+          const content = op.body.content || {};
+          const media = content.media || 'application/json';
+          const schema = content.schema;
+          if (op.binary) {
+            return `<div class="api-block">
+              <div class="api-block-title">Request body <span class="api-media">${esc(
+                media,
+              )}</span><span class="api-req">required</span></div>
+              <p class="api-muted">Raw file bytes. No multipart wrapper; see the curl example.</p>
+            </div>`;
+          }
+          const example = BODY_EXAMPLES[op.id] || '{}';
+          return `<div class="api-block">
+            <div class="api-block-title">Request body <span class="api-media">${esc(
+              media,
+            )}</span>${op.body.required ? '<span class="api-req">required</span>' : '<span class="api-optional">optional</span>'}</div>
+            <pre class="api-code"><code>${esc(example)}</code></pre>
+            ${
+              schema
+                ? `<details class="api-schema"><summary>${icon(
+                    'chevron-right',
+                  )}<code>${esc(schema)}</code><span>field reference</span></summary><div class="api-schema-body">${schemaFields(
+                    schema,
+                  )}</div></details>`
+                : ''
+            }
+          </div>`;
+        }
+
+        function renderResponses(op) {
+          return `<div class="api-block">
+            <div class="api-block-title">Responses</div>
+            <div class="api-responses">${op.responses
+              .map((r) => {
+                const content = r.content || {};
+                const schema = content.schema;
+                const schemaLink =
+                  schema && schema !== 'binary'
+                    ? `<a class="api-schema-link" href="#schema-${esc(schema)}">${esc(schema)}</a>`
+                    : schema
+                      ? `<span class="api-media">binary</span>`
+                      : '';
+                return `<div class="api-response">
+                  <span class="api-status ${statusClass(r.status)}">${esc(r.status)}</span>
+                  <span class="api-response-desc">${inline(r.description)}</span>
+                  ${content.media ? `<span class="api-media">${esc(content.media)}</span>` : ''}
+                  ${schemaLink}
+                </div>`;
+              })
+              .join('')}</div>
+          </div>`;
+        }
+
+        function renderOp(op) {
+          const notes = [];
+          if (NOTES[op.id]) notes.push(NOTES[op.id]);
+          if (op.sse && !NOTES[op.id]) notes.push('Long-lived `text/event-stream` response.');
+          return `<article class="api-op" id="${esc(op.id)}" data-op-id="${esc(op.id)}">
+            <div class="api-op-head">
+              <div class="api-op-line">
+                <span class="api-method ${methodClass(op.method)}">${esc(op.method)}</span>
+                <code class="api-path">${esc(op.path)}</code>
+              </div>
+              <div class="api-op-tools">
+                <code class="api-opid">${esc(op.id)}</code>
+                <button class="icon-btn sm" data-copy-source="path" data-op-id="${esc(
+                  op.id,
+                )}" title="Copy request URL" aria-label="Copy request URL">${icon('copy')}</button>
+                <a class="icon-btn sm" href="#${esc(
+                  op.id,
+                )}" title="Link to this operation" aria-label="Link to this operation">${icon(
+                  'link',
+                )}</a>
+              </div>
+            </div>
+            <h3 class="api-op-summary">${inline(op.summary)}</h3>
+            ${op.description ? `<p class="api-op-desc">${inline(op.description)}</p>` : ''}
+            ${
+              notes.length
+                ? `<div class="api-note">${icon('code')}<div>${notes
+                    .map((n) => `<p>${inline(n)}</p>`)
+                    .join('')}</div></div>`
+                : ''
+            }
+            <div class="api-block">
+              <div class="api-block-title">Parameters</div>
+              ${renderParams(op)}
+            </div>
+            ${renderBody(op)}
+            ${renderResponses(op)}
+            <div class="api-code-block">
+              <div class="api-code-head"><span>${icon(
+                'code',
+              )} curl</span><button class="api-copy-btn" data-copy-source="curl" data-op-id="${esc(
+                op.id,
+              )}">Copy</button></div>
+              <pre class="api-code"><code data-curl="${esc(op.id)}"></code></pre>
+            </div>
+          </article>`;
+        }
+
+        function renderEndpoints() {
+          const visible = OPS.filter(matches);
+          $('#endpointGroups').innerHTML = GROUPS.map((g) => {
+            const ops = visible.filter((o) => o.group === g.id);
+            if (!ops.length) return '';
+            return `<section class="api-group" id="group-${esc(g.id)}">
+              <div class="api-group-head">
+                <h3>${esc(g.title)}</h3>
+                <p>${esc(g.blurb)}</p>
+                <span>${ops.length} ${ops.length === 1 ? 'operation' : 'operations'}</span>
+              </div>
+              ${ops.map(renderOp).join('')}
+            </section>`;
+          }).join('');
+          const count = visible.length;
+          $('#resultCount').textContent = `${count} of ${API_DATA.operationCount} operations`;
+          $('#apiEmpty').hidden = count !== 0;
+          $('#sideCount').textContent =
+            `${count} of ${API_DATA.operationCount} operations · ${API_DATA.pathCount} paths`;
+        }
+
+        function renderSchemas() {
+          const q = $('#schemaSearch').value.trim().toLowerCase();
+          const schemas = API_DATA.schemas.filter((s) => {
+            if (!q) return true;
+            return [s.name, s.description, ...s.properties.map((p) => p.name)]
+              .join(' ')
+              .toLowerCase()
+              .includes(q);
+          });
+          $('#schemaCount').textContent = `${schemas.length} of ${API_DATA.schemas.length} schemas`;
+          $('#schemaGrid').innerHTML = schemas
+            .map(
+              (s) => `<details class="api-schema-card" id="schema-${esc(s.name)}">
+                <summary>
+                  <code>${esc(s.name)}</code>
+                  <span>${s.properties.length} ${s.properties.length === 1 ? 'field' : 'fields'}</span>
+                  ${icon('chevron-down')}
+                </summary>
+                <div class="api-schema-card-body">
+                  ${s.description ? `<p>${inline(s.description)}</p>` : ''}
+                  ${schemaFields(s.name)}
+                </div>
+              </details>`,
+            )
+            .join('');
+        }
+
+        function refreshCurls() {
+          $$('[data-curl]').forEach((el) => {
+            const op = OPS_BY_ID.get(el.dataset.curl);
+            if (op) el.textContent = curlFor(op);
+          });
+        }
+
+        function renderAll() {
+          renderNav();
+          renderEndpoints();
+          refreshCurls();
+        }
+
+        function setActiveNav(id) {
+          $$('.api-nav-link, .api-nav-label, .api-nav-item').forEach((a) =>
+            a.classList.toggle('is-active', a.dataset.target === id),
+          );
+        }
+
+        function clearFilters() {
+          state.query = '';
+          state.method = 'ALL';
+          $('#apiSearch').value = '';
+          $('#schemaSearch').value = '';
+          $$('#methodFilters .api-chip').forEach((b) =>
+            b.classList.toggle('is-active', b.dataset.method === 'ALL'),
+          );
+          renderAll();
+          renderSchemas();
+        }
+
+        function handleHash() {
+          const id = decodeURIComponent(location.hash.slice(1));
+          if (!id) return;
+          let el = document.getElementById(id);
+          if (!el) {
+            clearFilters();
+            el = document.getElementById(id);
+          }
+          if (!el) return;
+          if (id.startsWith('schema-')) el.open = true;
+          el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          setActiveNav(id);
+        }
+
+        async function copyText(text, label) {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+              document.execCommand('copy');
+            } catch (_) {
+              /* clipboard unavailable */
+            }
+            ta.remove();
+          }
+          toast(`${label} copied`);
+        }
+
+        function toast(message) {
+          const el = document.createElement('div');
+          el.className = 'toast';
+          el.innerHTML = `<span class="toast-dot"></span><span class="toast-msg">${esc(
+            message,
+          )}</span><button class="toast-x" aria-label="Dismiss">${icon('x')}</button>`;
+          el.querySelector('.toast-x').onclick = () => el.remove();
+          $('#toasts').appendChild(el);
+          setTimeout(() => el.remove(), 2600);
+        }
+
+        $('#apiVersion').textContent = `v${API_DATA.version} · OAS ${API_DATA.openapi}`;
+        $('#statOps').textContent = API_DATA.operationCount;
+        $('#statPaths').textContent = API_DATA.pathCount;
+        $('#statSse').textContent = OPS.filter((o) => o.sse).length;
+        $('#statSchemas').textContent = API_DATA.schemas.length;
+        $('#apiBase').value = fallbackBase;
+        $('#apiBaseHint').innerHTML =
+          'Examples below use this value (the root already ends with <code>/v1</code>). Override <code>window.FLOWSPACE_API_BASE</code> in <code>config.js</code> for cross-origin or prefixed deployments.';
+
+        $('#apiSearch').addEventListener('input', (e) => {
+          state.query = e.target.value;
+          renderAll();
+        });
+        $('#methodFilters').addEventListener('click', (e) => {
+          const b = e.target.closest('.api-chip');
+          if (!b) return;
+          state.method = b.dataset.method;
+          $$('#methodFilters .api-chip').forEach((x) => x.classList.toggle('is-active', x === b));
+          renderAll();
+        });
+        $('#clearFilters').onclick = clearFilters;
+        $('#schemaSearch').addEventListener('input', renderSchemas);
+        $('#apiBase').addEventListener('input', (e) => {
+          base = e.target.value.trim() || fallbackBase;
+          refreshCurls();
+        });
+
+        document.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-copy-source]');
+          if (!btn) return;
+          const kind = btn.dataset.copySource;
+          if (kind === 'base') {
+            copyText(base || fallbackBase, 'API root');
+          } else if (kind === 'envelope') {
+            copyText($('#envelopeCode').textContent, 'Error envelope');
+          } else if (kind === 'path') {
+            const op = OPS_BY_ID.get(btn.dataset.opId);
+            if (op)
+              copyText((base || fallbackBase).replace(/\/+$/, '') + samplePath(op), 'Request URL');
+          } else if (kind === 'curl') {
+            const block = btn.closest('.api-code-block');
+            const code = block && block.querySelector('code');
+            if (code) copyText(code.textContent, 'curl example');
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+          if (e.key === '/' && !typing) {
+            e.preventDefault();
+            $('#apiSearch').focus();
+          }
+          if (
+            e.key === 'Escape' &&
+            (document.activeElement === $('#apiSearch') ||
+              document.activeElement === $('#schemaSearch'))
+          ) {
+            clearFilters();
+            document.activeElement.blur();
+          }
+        });
+
+        let ticking = false;
+        $('#apiMain').addEventListener('scroll', () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(() => {
+            ticking = false;
+            let current = '';
+            for (const el of $$('.api-op')) {
+              if (el.getBoundingClientRect().top <= 170) current = el.id;
+              else break;
+            }
+            if (current) setActiveNav(current);
+          });
+        });
+
+        window.addEventListener('hashchange', handleHash);
+        renderAll();
+        renderSchemas();
+        handleHash();
+      })();
+    </script>
+  </body>
+</html>

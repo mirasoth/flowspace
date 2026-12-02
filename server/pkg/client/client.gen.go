@@ -17,6 +17,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ExecutionHintsFanout.
+const (
+	Auto      ExecutionHintsFanout = "auto"
+	Beams     ExecutionHintsFanout = "beams"
+	Subagents ExecutionHintsFanout = "subagents"
+)
+
+// Valid indicates whether the value is a known member of the ExecutionHintsFanout enum.
+func (e ExecutionHintsFanout) Valid() bool {
+	switch e {
+	case Auto:
+		return true
+	case Beams:
+		return true
+	case Subagents:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileEntryType.
 const (
 	Directory FileEntryType = "directory"
@@ -168,6 +189,7 @@ func (e TurnHintsIntentHint) Valid() bool {
 const (
 	TurnHintsInteractionModeAgent TurnHintsInteractionMode = "agent"
 	TurnHintsInteractionModeAsk   TurnHintsInteractionMode = "ask"
+	TurnHintsInteractionModePlan  TurnHintsInteractionMode = "plan"
 )
 
 // Valid indicates whether the value is a known member of the TurnHintsInteractionMode enum.
@@ -176,6 +198,8 @@ func (e TurnHintsInteractionMode) Valid() bool {
 	case TurnHintsInteractionModeAgent:
 		return true
 	case TurnHintsInteractionModeAsk:
+		return true
+	case TurnHintsInteractionModePlan:
 		return true
 	default:
 		return false
@@ -217,6 +241,35 @@ type Error struct {
 	// RequestId Opaque identifier echoed in server logs for support correlation.
 	RequestId *string `json:"request_id,omitempty"`
 }
+
+// ExecutionHints Optional per-turn fan-out controls. `fanout` is realized by flowspace
+// as an exact prompt-text directive (works with an unmodified
+// soothe-backed ACP agent); the two numeric fields are forwarded under
+// `flowspace.execution` in the ACP `_meta` and are advisory — an agent
+// that does not implement the envelope ignores them and may clamp them
+// to its deployment limits. Keep the finer soothe budgets in the
+// agent's YAML config.
+type ExecutionHints struct {
+	// Fanout Explicit parallel decomposition. `beams` / `subagents` append the
+	// exact directive phrase ("fan out beams" / "fan out subagents") to
+	// the prompt text, asking the agent for the widest independent step
+	// DAG; the resulting step wave runs concurrently. `auto` (or
+	// omitted) leaves decomposition policy to the agent.
+	Fanout *ExecutionHintsFanout `json:"fanout,omitempty"`
+
+	// MaxBranchRoot Maximum number of parallel branches from one decomposition. Structured hint.
+	MaxBranchRoot *int `json:"maxBranchRoot,omitempty"`
+
+	// MaxParallelSteps Concurrent plan steps per execute batch; 0 = unlimited. Structured hint.
+	MaxParallelSteps *int `json:"maxParallelSteps,omitempty"`
+}
+
+// ExecutionHintsFanout Explicit parallel decomposition. `beams` / `subagents` append the
+// exact directive phrase ("fan out beams" / "fan out subagents") to
+// the prompt text, asking the agent for the widest independent step
+// DAG; the resulting step wave runs concurrently. `auto` (or
+// omitted) leaves decomposition policy to the agent.
+type ExecutionHintsFanout string
 
 // FileEntry defines model for FileEntry.
 type FileEntry struct {
@@ -362,7 +415,8 @@ type SessionPrompt struct {
 // rather than silently losing a reference.
 type SessionReference struct {
 	// Path For `workspace_file`: a workspace-relative path. Absolute paths,
-	// `..` traversal, engine-private `.workspace/` keys and NUL bytes are
+	// `..` traversal, hidden directories (`.workspace/`, `.soothe/`
+	// and any `FLOWSPACE_HIDDEN_DIRS` entries) and NUL bytes are
 	// rejected.
 	Path string `json:"path"`
 
@@ -426,12 +480,20 @@ type TurnAccepted struct {
 // prompt request `_meta` (namespace `flowspace`) and, where useful,
 // onto prompt-text routing instructions.
 type TurnHints struct {
-	IntakeScope *string `json:"intakeScope,omitempty"`
+	// Execution Optional per-turn fan-out controls. `fanout` is realized by flowspace
+	// as an exact prompt-text directive (works with an unmodified
+	// soothe-backed ACP agent); the two numeric fields are forwarded under
+	// `flowspace.execution` in the ACP `_meta` and are advisory — an agent
+	// that does not implement the envelope ignores them and may clamp them
+	// to its deployment limits. Keep the finer soothe budgets in the
+	// agent's YAML config.
+	Execution   *ExecutionHints `json:"execution,omitempty"`
+	IntakeScope *string         `json:"intakeScope,omitempty"`
 
 	// IntentHint Routing hint for the turn.
 	IntentHint *TurnHintsIntentHint `json:"intentHint,omitempty"`
 
-	// InteractionMode `ask` = no autonomous agent graph; `agent` = autonomous turn.
+	// InteractionMode `ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint).
 	InteractionMode *TurnHintsInteractionMode `json:"interactionMode,omitempty"`
 
 	// PreferredSubagent Requested subagent. `deep_research` prepends a research-report
@@ -448,7 +510,7 @@ type TurnHints struct {
 // TurnHintsIntentHint Routing hint for the turn.
 type TurnHintsIntentHint string
 
-// TurnHintsInteractionMode `ask` = no autonomous agent graph; `agent` = autonomous turn.
+// TurnHintsInteractionMode `ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint).
 type TurnHintsInteractionMode string
 
 // Workspace defines model for Workspace.

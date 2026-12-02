@@ -44,8 +44,12 @@ no network access.
   `SessionPrompt.references` array (`SessionReference`, `maxItems: 16`), and
   the `session_updated` SSE event. `SessionCreate.name` remains optional: a
   default name such as `New Session` is a client convention, not a server
-  requirement. `SessionUpdate` is a partial update with **no** required fields,
-  so new mutable fields can be added without a new operation.
+  requirement.   `SessionUpdate` is a partial update with **no** required fields,
+  so new mutable fields can be added without a new operation. The optional
+  `TurnHints.execution` object (`ExecutionHints`), the optional `plan` value
+  of `TurnHints.interactionMode`, and the stricter runtime validation of the
+  new fields are the same kind of additive change: no existing field is
+  retyped, made required, or given a different default.
 - Breaking-change guard coverage (deliberately a decidable subset, not a full
   diff engine): deleted paths, deleted operations, newly required request
   fields, removed/retyped schema properties, newly required response fields,
@@ -237,3 +241,65 @@ following deliberate deviations (project contract wins over generic ideals):
   (sessions and tasks are separate resources with their own event streams;
   there is no `view` parameter). Any convergence must be additive or wait for
   `/v2`.
+
+### Hidden directories (file API)
+
+The workspace content tree is shared with the flowjet/soothe sync engine, which
+writes its commit record into a hidden directory (`.soothe/manifest.json`, or
+`.workspace/manifest.json` on older builds). These are service state, not user
+content. `listFiles` never lists them at any depth (including `recursive`),
+`downloadFile` reports `404`, and `uploadFile` / `mkdir` / `moveFile` /
+`deleteFiles` reject paths addressing them. `SessionPrompt.references` applies
+the same rule.
+
+`.workspace` and `.soothe` are built-in and cannot be un-hidden.
+`FLOWSPACE_HIDDEN_DIRS` (chart: `flowjet.hiddenDirs`) adds further comma-separated
+dot-prefixed directory names; malformed names (slashes, traversal, non-dot
+names) are ignored. This is a server-side visibility rule, not a new request
+parameter or response field, so the `/v1` request/response schemas are unchanged.
+
+## 12. Fan-out hints (`hints.execution`)
+
+`SessionPrompt.hints` and `TaskCreate.hints` accept an optional `execution`
+object with just three knobs — the ones a caller actually reaches for. It turns
+the soothe agent's explicit parallel execution into an API parameter instead of
+a magic phrase in the user message. It applies to one turn; `Task.hints` is
+persisted as JSON and echoed back by `GET /v1/.../tasks`, so a queued task keeps
+the same envelope after a server restart.
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `fanout` | `auto` (default) / `beams` / `subagents` | Explicit parallel decomposition |
+| `maxParallelSteps` | `0..64` (`0` = unlimited) | Concurrent plan steps per execute batch |
+| `maxBranchRoot` | `1..50` | Maximum parallel branches from one decomposition |
+
+1. **Prompt-text directive (effective with an unmodified soothe-backed ACP
+   agent).** `fanout = "beams" | "subagents"` appends the exact phrase
+   `fan out beams` / `fan out subagents` to the last human text block of the
+   ACP prompt. Soothe's `WestWorldMiddleware` matches that phrase only on
+   decompose step threads (inert in `plan`/`ask`, eval and goal-synthesis
+   threads; it scans only the last `HumanMessage` so child threads do not
+   recursively fan out). The addendum asks the planner for one subtask per
+   confirmed independent area, zero dependency edges, and a STOP after
+   `decompose_task`; `StepExecutor._execute_parallel_waves` then runs the
+   children concurrently. Injection is idempotent: if the caller already wrote
+   the phrase, flowspace does not append it again. `auto` (or omission) leaves
+   decomposition to the agent's own finish-vs-split classifier.
+2. **Structured envelope (contract for agents implementing it).** All three
+   fields are additionally serialized, with snake_case keys, into the ACP
+   `session/prompt` `_meta["flowspace"]["execution"]`. Example:
+   `{"fanout": "beams", "max_parallel_steps": 6, "max_branch_root": 5}`.
+   The generic ACP agent shipped today does not consume `_meta`; it flattens
+   only prompt content blocks. The two numeric fields are therefore
+   **advisory** until the agent bridge maps `flowspace.execution` to its
+   per-turn config overlay; agents must clamp them to deployment limits.
+
+Ranges and the `fanout` enum are enforced at runtime with `400
+invalid_argument`, because the generated gin server does not validate request
+bodies against the spec. Existing top-level hints (`interactionMode`,
+`intentHint`, `preferredSubagent`, `intakeScope`, `responseSchema`) cover the
+other common per-turn choices. Finer soothe budgets (LLM gate, tool/subagent
+caps, DAG depth/steps/waves, rail and WavePlan slicing) stay in the agent's
+YAML config; they are deliberately not part of the API. No `hints` field grants
+filesystem, network or tool permissions: authorization remains entirely with
+the agent's own sandbox.

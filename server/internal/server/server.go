@@ -418,6 +418,10 @@ func (s *Server) PromptSession(c *gin.Context, workspaceId gen.WorkspaceId, sess
 		errJSON(c, http.StatusBadRequest, "message is required")
 		return
 	}
+	if err := session.ValidateTurnHints(req.Hints); err != nil {
+		errJSON(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	var images []session.ImageAttachment
 	if req.Images != nil {
 		for _, img := range *req.Images {

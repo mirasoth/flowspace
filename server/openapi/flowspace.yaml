@@ -166,6 +166,9 @@ paths:
         Without `recursive`, lists one directory level (virtual directories
         derive from key prefixes). With `recursive`, walks the subtree.
         A path pointing at a single file returns that file's entry.
+        Hidden directories (`.workspace/`, `.soothe/` and any deployment
+        `FLOWSPACE_HIDDEN_DIRS` entries) are engine-private sync state and
+        are never listed, at any depth; reading one reports 404.
       parameters:
         - $ref: "#/components/parameters/FilePathOptional"
         - $ref: "#/components/parameters/Recursive"
@@ -873,7 +876,8 @@ components:
           maxLength: 1024
           description: |
             For `workspace_file`: a workspace-relative path. Absolute paths,
-            `..` traversal, engine-private `.workspace/` keys and NUL bytes are
+            `..` traversal, hidden directories (`.workspace/`, `.soothe/`
+            and any `FLOWSPACE_HIDDEN_DIRS` entries) and NUL bytes are
             rejected.
 
     SessionList:
@@ -939,8 +943,8 @@ components:
           type: string
         interactionMode:
           type: string
-          enum: [ask, agent]
-          description: "`ask` = no autonomous agent graph; `agent` = autonomous turn."
+          enum: [ask, agent, plan]
+          description: "`ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint)."
         responseSchema:
           type: object
           additionalProperties: true
@@ -949,6 +953,39 @@ components:
           type: string
         responseSchemaStrict:
           type: boolean
+        execution:
+          $ref: "#/components/schemas/ExecutionHints"
+
+    ExecutionHints:
+      type: object
+      description: |
+        Optional per-turn fan-out controls. `fanout` is realized by flowspace
+        as an exact prompt-text directive (works with an unmodified
+        soothe-backed ACP agent); the two numeric fields are forwarded under
+        `flowspace.execution` in the ACP `_meta` and are advisory — an agent
+        that does not implement the envelope ignores them and may clamp them
+        to its deployment limits. Keep the finer soothe budgets in the
+        agent's YAML config.
+      properties:
+        fanout:
+          type: string
+          enum: [auto, beams, subagents]
+          description: |
+            Explicit parallel decomposition. `beams` / `subagents` append the
+            exact directive phrase ("fan out beams" / "fan out subagents") to
+            the prompt text, asking the agent for the widest independent step
+            DAG; the resulting step wave runs concurrently. `auto` (or
+            omitted) leaves decomposition policy to the agent.
+        maxParallelSteps:
+          type: integer
+          minimum: 0
+          maximum: 64
+          description: "Concurrent plan steps per execute batch; 0 = unlimited. Structured hint."
+        maxBranchRoot:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: "Maximum number of parallel branches from one decomposition. Structured hint."
 
     Task:
       type: object

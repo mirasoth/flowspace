@@ -10,6 +10,7 @@ import (
 	gen "github.com/mirasoth/flowspace/internal/apigen"
 	"github.com/mirasoth/flowspace/internal/auth"
 	"github.com/mirasoth/flowspace/internal/memory"
+	"github.com/mirasoth/flowspace/internal/session"
 	domainerr "github.com/mirasoth/flowspace/pkg/errors"
 )
 
@@ -19,6 +20,10 @@ func (s *Server) CreateTask(c *gin.Context, workspaceId gen.WorkspaceId) {
 	var req gen.TaskCreate
 	if err := c.ShouldBindJSON(&req); err != nil || req.ActionLabel == "" {
 		errJSON(c, http.StatusBadRequest, "actionLabel is required")
+		return
+	}
+	if err := session.ValidateTurnHints(req.Hints); err != nil {
+		errJSON(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	rec, err := s.svc.Store.CreateTask(c.Request.Context(), auth.OwnerID(c), string(workspaceId), req.ActionLabel, req.Hints)

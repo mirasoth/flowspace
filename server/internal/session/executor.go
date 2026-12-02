@@ -323,6 +323,7 @@ func HintsFromGen(g *gen.TurnHints) *TurnHints {
 	if g.ResponseSchemaStrict != nil {
 		out.ResponseSchemaStrict = g.ResponseSchemaStrict
 	}
+	out.Execution = executionFromGen(g.Execution)
 	return out
 }
 
