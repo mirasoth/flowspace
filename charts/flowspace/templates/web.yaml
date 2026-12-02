@@ -1,18 +1,6 @@
-{{/* web — flowspace reference UI (build-less static SPA served by nginx).
-
-     The web/ directory at the repository root is a dependency-free SPA that
-     talks to the flowspace /v1 API. This template deploys it as a separate
-     component with its own Deployment + Service, so it can be enabled or
-     disabled independently of the API server.
-
-     The UI resolves its API base through (in order):
-       1. window.FLOWSPACE_API_BASE (config.js)
-       2. <body data-api-base> attribute
-       3. '/v1' (same-origin fallback)
-     When served from the same origin as the API (e.g. via a shared Ingress),
-     the default '/v1' works with zero configuration. For cross-origin setups,
-     set web.config.apiBase and add the UI origin to config.corsAllowedOrigins.
-*/}}
+{{/* Optional static web UI (API reference), served by nginx. Enable with
+     web.enabled=true. Same-origin Ingress needs no config; for cross-origin
+     setups set web.config.apiBase and config.corsAllowedOrigins. */}}
 {{- if .Values.web.enabled }}
 {{- $w := .Values.web }}
 {{- $full := include "flowspace.web.fullname" . }}

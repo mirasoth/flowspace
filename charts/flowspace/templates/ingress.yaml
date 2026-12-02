@@ -28,9 +28,7 @@ spec:
       http:
         paths:
           {{- range .paths }}
-          {{- /* When web is enabled, route API paths to the server and
-                everything else to the web UI. When web is disabled, all
-                traffic goes to the server (original behavior). */}}
+          {{- /* With web enabled: API to server, UI to web. Otherwise all to server. */}}
           {{- if $.Values.web.enabled }}
           {{- if eq .path "/" }}
           # API endpoints → server

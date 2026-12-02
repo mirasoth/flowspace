@@ -1,5 +1,8 @@
 name: Release
 
+# Publishes to Aliyun Container Registry (ACR) using the same
+# ALIYUN_REGISTRY_USERNAME / ALIYUN_REGISTRY_PASSWORD secrets as flowjet.
+
 on:
   push:
     branches: [main]
@@ -7,13 +10,17 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to stamp into the binary (e.g. v0.1.0). Defaults to the short SHA."
+        description: "Tag to stamp into the binary (e.g. v0.1.1). Defaults to the short SHA."
         required: false
         type: string
+      web_ui:
+        description: "Also build and push the optional web UI image (on by default)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
-  packages: write
 
 # Serialize ALL release builds on the :latest tag. Keying only on github.ref
 # would let a main push and a v* tag push run concurrently and race to write
@@ -23,12 +30,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  REGISTRY: registry.cn-hangzhou.aliyuncs.com
+  NAMESPACE: lacogito
+  SERVER_IMAGE: flowspace-server
+  WEB_IMAGE: flowspace-web
 
 jobs:
   image:
-    name: Build & push flowspace-server
+    name: Build & push flowspace images
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -55,17 +64,24 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
 
-          # Always publish `latest` + an immutable sha tag. Add the version tag
-          # only when it differs from the sha tag (tag pushes / dispatch), so a
-          # main-branch build never emits a duplicate tag.
-          image="${REGISTRY}/${IMAGE_NAME}"
+          # Always publish `latest` and an immutable sha tag. Tag pushes also
+          # emit both `vX.Y.Z` and `X.Y.Z` (the chart default tag is appVersion,
+          # e.g. 0.1.1).
+          emit_tags() {
+            printf '%s:latest\n%s:sha-%s\n' "$1" "$1" "$short_sha"
+            if [ "$version" != "sha-$short_sha" ]; then
+              printf '%s:%s\n' "$1" "$version"
+              if [ "${version#v}" != "$version" ]; then
+                printf '%s:%s\n' "$1" "${version#v}"
+              fi
+            fi
+          }
           {
             echo "tags<<EOF"
-            echo "${image}:latest"
-            echo "${image}:sha-${short_sha}"
-            if [ "$version" != "sha-$short_sha" ]; then
-              echo "${image}:${version}"
-            fi
+            emit_tags "${REGISTRY}/${NAMESPACE}/${SERVER_IMAGE}"
+            echo "EOF"
+            echo "web_tags<<EOF"
+            emit_tags "${REGISTRY}/${NAMESPACE}/${WEB_IMAGE}"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
           echo "Version stamp: $version (sha-$short_sha)"
@@ -76,19 +92,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GHCR
+      - name: Log in to Aliyun Container Registry
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.ALIYUN_REGISTRY_USERNAME }}
+          password: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
 
-      # One build, many tags. `latest` is emitted for every release event so
-      # `image.tag: latest` (or an imagePullPolicy: Always deployment) always
-      # resolves to the newest build; version/sha tags make releases
-      # reproducible. Note: the chart's default tag is .Chart.AppVersion, so
-      # pin a released version tag (or use :latest) explicitly in values.
-      - name: Build and push
+      # One build, many tags. `latest` tracks the newest build; version/sha tags
+      # are immutable. The chart defaults to the ACR repository and appVersion.
+      - name: Build and push server image
         uses: docker/build-push-action@v6
         with:
           context: ./server
@@ -100,6 +113,25 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+
+      # Optional reference UI: published on every release by default; a manual
+      # dispatch can opt out with `web_ui: false`. The scoped GHA cache keeps
+      # this static/nginx build from evicting the server build cache.
+      - name: Build and push web UI image
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.web_ui }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./web/Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.web_tags }}
+          cache-from: type=gha,scope=flowspace-web
+          cache-to: type=gha,mode=max,scope=flowspace-web
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

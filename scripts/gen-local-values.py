@@ -1,26 +1,12 @@
 #!/usr/bin/env python3
-"""Generate charts/flowspace/values.local.yaml for a local k8s deploy.
+"""Embed your real ~/.flowjet/config into gitignored chart values for local deploys.
 
-Reads ~/.flowjet/config/{nano.yml,soothe.yml} and writes a gitignored (and
-.helmignored) values.local.yaml that:
+The generated values.local.yaml holds real keys: never commit or package it
+(helm -f still reads it from disk). Source config files are never modified.
 
-  * enables flowjet.config.fromFiles and embeds both configs as multi-line
-    values (no config files in the chart, no secrets in a packaged .tgz);
-    `security.sandbox` is adapted for Linux (landlock, no network policy),
-  * fills ${VAR} placeholders from the shell (keys stay env-only),
-  * pins the locally-built server/web images and cached dependency images,
-  * sets the API and web Services to NodePort (30820 / 30821) so they are
-    reachable from the Tailscale LAN without port-forwarding.
-
-The generated values.local.yaml contains real API keys — it is gitignored AND
-excluded by charts/flowspace/.helmignore. Never commit or package it.
-`helm -f` reads it directly from disk (bypassing .helmignore), so local installs
-work.
-
-Usage (from the repository root; the Docker build context is server/):
+Usage (from the repository root):
     python3 scripts/gen-local-values.py
     docker build -t flowspace-server:local -f server/Dockerfile server
-    docker build -t flowspace-web:local -f web/Dockerfile .
     helm upgrade --install flowspace ./charts/flowspace -n flowspace \
       --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 """
@@ -40,9 +26,8 @@ OUT = CHART / "values.local.yaml"
 # ${VAR} in the nano.yml header comment is explanatory, not a real placeholder.
 IGNORED_VARS = {"VAR"}
 
-# Container posture: enabled=true, landlock (file-only), no network policy.
-# The desktop value is not inherited (Seatbelt policy/bwrap tier would change
-# egress); only the embedded copy is rewritten.
+# Linux posture: sandbox on, landlock file isolation, no network policy.
+# Only the embedded copy is rewritten, never the desktop source config.
 SANDBOX_ENV = "FLOWSPACE_FLOWJET_SANDBOX"
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -81,13 +66,7 @@ yaml.add_representer(LiteralStr, _literal_representer, Dumper=yaml.SafeDumper)
 def _adapt_for_container(
     nano: str, sandbox_enabled: bool = True, network_restricted: bool = False
 ) -> str:
-    """Rewrite `security.sandbox` for Linux: enabled, landlock, no policy.
-
-    The desktop value is not inherited (Seatbelt policy / bwrap tier would
-    change egress). FLOWSPACE_FLOWJET_NETWORK=1 selects bwrap;
-    FLOWSPACE_FLOWJET_SANDBOX=0 disables the sandbox. The source file is
-    never modified — only the embedded copy.
-    """
+    """Rewrite security.sandbox for Linux (sandbox on, landlock, no policy)."""
     canonical = _replace_os_sandbox_block(sandbox_enabled, network_restricted)
     lines = nano.splitlines(keepends=True)
     out: list[str] = []
@@ -143,15 +122,18 @@ def _adapt_for_container(
 
 
 def _replace_os_sandbox_block(sandbox_enabled: bool, network_restricted: bool) -> str:
-    """Rebuild ``security.sandbox``: file isolation on, no network policy."""
+    """Rebuild flowjet 2.4.0's ``security.sandbox``: file isolation on, no policy."""
     enabled = "true" if sandbox_enabled else "false"
     tier = "auto" if network_restricted else "landlock"
+    posture = (
+        "  # bwrap network isolation (egress denied)\n"
+        if network_restricted
+        else "  # landlock file isolation, network unrestricted\n"
+    )
     return (
-        "  # flowspace defaults: sandbox ON (file isolation), network policy OFF\n"
-        "  # (NO network restriction). landlock confines files without\n"
-        "  # --unshare-net, so tools keep normal egress. Regenerate with\n"
-        "  # FLOWSPACE_FLOWJET_NETWORK=1 to isolate the network too, or\n"
-        "  # FLOWSPACE_FLOWJET_SANDBOX=0 to disable the sandbox entirely.\n"
+        "  # flowspace defaults: sandbox on, no network policy object.\n"
+        f"{posture}"
+        "  # Override with FLOWSPACE_FLOWJET_{NETWORK,SANDBOX} on regeneration.\n"
         "  sandbox:\n"
         f"    enabled: {enabled}\n"
         "    backend:\n"
@@ -188,15 +170,12 @@ def main() -> None:
             "tag": "local",
             "pullPolicy": "IfNotPresent",
         },
-        # NodePort so the API is reachable from the Tailscale LAN without
-        # port-forwarding. 30820 = API (→8620), 30821 = web (→80).
+        # NodePort for LAN access: API 30820 → 8620, web 30821 → 80.
         "service": {
             "type": "NodePort",
             "nodePort": 30820,
         },
-        # Allow browser origins from the Tailscale LAN. The server rejects
-        # wildcard CORS; list exact origins. Covers both NodePort and
-        # port-forward access patterns.
+        # Exact browser origins (wildcards are rejected); covers LAN + localhost.
         "config": {
             "corsAllowedOrigins": ",".join([
                 "http://100.87.164.89:8080",
@@ -230,9 +209,7 @@ def main() -> None:
         "flowjet": {
             "config": {
                 "fromFiles": True,
-                # Verbatim config contents embedded as literal blocks. The
-                # source files are never copied into the chart, so they cannot
-                # leak into a packaged .tgz (see .helmignore).
+                # Verbatim contents as literal blocks (never copied into the chart).
                 "nanoContent": LiteralStr(contents["nano.yml"]),
                 "sootheContent": LiteralStr(contents["soothe.yml"]),
                 "env": env,
@@ -249,9 +226,7 @@ def main() -> None:
                 "type": "NodePort",
                 "nodePort": 30821,
             },
-            # Point the UI at the API server's Tailscale-reachable URL.
-            # The UI and API are on different ports (8080 vs 8620 via
-            # port-forward), so the browser needs an explicit API base.
+            # UI and API are on different ports: browser needs the full API URL.
             "config": {
                 "apiBase": "http://100.87.164.89:8620/v1",
             },
@@ -259,9 +234,7 @@ def main() -> None:
     }
 
     with OUT.open("w") as f:
-        f.write("# LOCAL deploy values — generated by scripts/gen-local-values.py\n")
-        f.write("# Contains real API keys: DO NOT COMMIT / DO NOT PACKAGE\n")
-        f.write("# (gitignored AND excluded by charts/flowspace/.helmignore).\n")
+        f.write("# Local deploy values — generated; DO NOT COMMIT OR PACKAGE\n")
         yaml.safe_dump(values, f, sort_keys=False, default_flow_style=False,
                        allow_unicode=True)
 

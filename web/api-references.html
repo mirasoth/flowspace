@@ -2022,7 +2022,8 @@
                 name: 'interactionMode',
                 type: 'string',
                 required: false,
-                description: '`ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint).',
+                description:
+                  '`ask` = no autonomous agent graph; `agent` = autonomous turn; `plan` = read-only plan-first graph (structured hint).',
                 constraints: 'enum: ask, agent, plan',
               },
               {
@@ -2050,7 +2051,8 @@
                 name: 'execution',
                 type: 'object',
                 required: false,
-                description: 'Per-turn fan-out controls (explicit directive, concurrency and branch width).',
+                description:
+                  'Per-turn fan-out controls (explicit directive, concurrency and branch width).',
                 constraints: 'see ExecutionHints',
               },
             ],
@@ -2062,9 +2064,28 @@
               'Optional per-turn fan-out controls. `fanout` is realized as an exact prompt-text directive; the two numeric fields are forwarded under `flowspace.execution` in the ACP `_meta` and are advisory. Finer soothe budgets stay in the agent YAML config.',
             required: [],
             properties: [
-              { name: 'fanout', type: 'string', required: false, description: 'Explicit parallel decomposition directive (`beams` / `subagents` append the exact phrase to the prompt text).', constraints: 'enum: auto, beams, subagents' },
-              { name: 'maxParallelSteps', type: 'integer', required: false, description: 'Concurrent plan steps per execute batch; 0 = unlimited.', constraints: '0..64' },
-              { name: 'maxBranchRoot', type: 'integer', required: false, description: 'Maximum parallel branches from one decomposition.', constraints: '1..50' },
+              {
+                name: 'fanout',
+                type: 'string',
+                required: false,
+                description:
+                  'Explicit parallel decomposition directive (`beams` / `subagents` append the exact phrase to the prompt text).',
+                constraints: 'enum: auto, beams, subagents',
+              },
+              {
+                name: 'maxParallelSteps',
+                type: 'integer',
+                required: false,
+                description: 'Concurrent plan steps per execute batch; 0 = unlimited.',
+                constraints: '0..64',
+              },
+              {
+                name: 'maxBranchRoot',
+                type: 'integer',
+                required: false,
+                description: 'Maximum parallel branches from one decomposition.',
+                constraints: '1..50',
+              },
             ],
           },
           {
