@@ -9,19 +9,54 @@ and both share the same workspace file tree.
 | [`server/`](server/) | The product: Go service with the versioned `/v1` API, generated clients, tests, Dockerfile and Helm chart. |
 | [`web/`](web/) | Optional static reference UI — a client of `/v1`, not part of the API or the server. |
 
-Workspaces, files, sessions, background tasks and vector memory are managed
-through the REST API. The single source of truth is
+## Architecture
+
+![flowspace architecture](docs/assets/architecture.png)
+
+One Go server exposes the versioned `/v1` API (generated from the OpenAPI spec).
+Workspaces, sessions, tasks and transcripts persist in PostgreSQL; file bytes
+live in an S3-compatible bucket. Agent sessions are driven over ACP by flowjet,
+which reads and writes the **same** S3 workspace tree — so files uploaded
+through the API and files created by the agent appear together. Vector memory
+(`/memory/search`) is optional and needs an OpenAI-compatible embeddings
+endpoint.
+
+## Server capabilities
+
+- **Isolated workspaces** — each workspace owns a file tree and its sessions;
+  files are organized with list / upload / download / move / mkdir, and hidden
+  directories (`.workspace`, `.soothe`) never leak through the API.
+- **Agent sessions** — prompts are executed by the flowjet agent over ACP, with
+  a live SSE event stream, cancel / reset, transcripts, and automatic session
+  titling.
+- **Background tasks** — long-running work is tracked as tasks with their own
+  event streams.
+- **Vector memory** — pgvector-backed semantic search per workspace
+  (optional; requires an embeddings endpoint).
+- **Durable, boring storage** — metadata in PostgreSQL (schema auto-created at
+  startup), file bytes in any S3-compatible store.
+- **Pluggable identity** — owner comes from `X-Owner` (see
+  [Authentication](#authentication)); multi-tenant deployments put a gateway
+  in front that injects a verified header.
+
+## API
+
+The single source of truth is
 [`server/openapi/flowspace.yaml`](server/openapi/flowspace.yaml); versioning and
 compatibility rules are in [`server/docs/api-contract.md`](server/docs/api-contract.md).
 Clients include the generated Go client [`server/pkg/client`](server/pkg/client)
-and [`server/examples`](server/examples), but any HTTP client works.
+and [`server/examples`](server/examples), but any HTTP client works. Generated
+code is never edited by hand; `make -C server check-api` guards drift and
+breaking changes.
 
-## Reference UI
-
-The `web/` directory is a build-less static reference UI that exercises the `/v1`
-API: workspaces, sessions, files, and a chat-style agent panel.
-
-![flowspace reference UI](web/assets/screenshot.png)
+| Resource | Endpoints (under `/v1`) |
+|---|---|
+| Identity | `GET /me` |
+| Workspaces | `POST` / `GET /workspaces` · `GET` / `PATCH` / `DELETE /workspaces/{id}` |
+| Files | `GET` / `DELETE /workspaces/{id}/files` · `GET` / `PUT .../files/content` · `POST .../files/move` · `POST .../files/mkdir` |
+| Sessions | `POST` / `GET .../sessions` · `GET` / `PATCH` / `DELETE .../sessions/{id}` · `POST .../prompt` · `GET .../events` (SSE) · `POST .../cancel` · `POST .../reset` · `GET .../messages` |
+| Tasks | `POST` / `GET .../tasks` · `GET` / `DELETE .../tasks/{id}` · `GET .../tasks/{id}/events` |
+| Memory | `POST .../memory/search` |
 
 ## Quick start (local binary)
 
@@ -42,11 +77,7 @@ export FLOWSPACE_ACP_AGENT_URL="ws://127.0.0.1:8618/acp"
 ```
 
 The API is at **http://127.0.0.1:8620/v1** (`/healthz` is the liveness probe, not
-part of the API contract). The server serves **only the API**. To preview the
-optional reference UI, serve `web/` with any static file server and point
-[`web/config.js`](web/config.js) at this `/v1` root — see
-[`web/README.md`](web/README.md). Cross-origin use requires an explicit
-`FLOWSPACE_CORS_ALLOWED_ORIGINS` allowlist on the server.
+part of the API contract). The server serves **only the API**.
 
 ## Kubernetes / Helm
 
@@ -114,12 +145,16 @@ isolation put a proxy in front that injects a verified `X-Owner`. The server
 itself does not issue or verify bearer tokens — see the
 [API contract](server/docs/api-contract.md#identity).
 
-## API
+## Reference UI
 
-Versioned under `/v1` in
-[`server/openapi/flowspace.yaml`](server/openapi/flowspace.yaml): workspaces,
-files, sessions, tasks and memory search. Generated code is never edited by
-hand; `make -C server check-api` guards drift and breaking changes.
+`web/` is a build-less static reference UI — a client of `/v1`, not part of the
+API or the server. It exercises workspaces, sessions, files and a chat-style
+agent panel. Serve `web/` with any static file server and point
+[`web/config.js`](web/config.js) at the `/v1` root — see
+[`web/README.md`](web/README.md). Cross-origin use requires an explicit
+`FLOWSPACE_CORS_ALLOWED_ORIGINS` allowlist on the server.
+
+![flowspace reference UI](web/assets/screenshot.png)
 
 ## Development
 
