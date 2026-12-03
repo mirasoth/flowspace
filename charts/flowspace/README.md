@@ -135,6 +135,7 @@ Credentials can also come from a pre-created Secret: `--set existingSecret=my-se
 | `*.image.pullPolicy` | `IfNotPresent` | All bundled images |
 | `service.port` | `8620` | HTTP port |
 | `config.basePath` / `config.corsAllowedOrigins` | `""` | Reverse-proxy prefix / CORS allowlist |
+| `config.sseHeartbeatInterval` | `"10s"` | Comment heartbeat on silent `/events` streams; keep below client read-idle timeouts |
 | `flowjet.enabled` | `true` | Bundle the agent |
 | `flowjet.image.tag` | `2.4.1` | Agent image tag |
 | `flowjet.provider.apiKey` | `""` | LLM key (or `flowjet.existingSecret`) |

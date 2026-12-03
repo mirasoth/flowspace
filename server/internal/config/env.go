@@ -62,6 +62,8 @@ const (
 	EnvTurnLimit      = "FLOWSPACE_TURN_LIMIT"
 	EnvTaskWorkers    = "FLOWSPACE_TASK_WORKERS"
 	EnvTaskScan       = "FLOWSPACE_TASK_SCAN_INTERVAL"
+	// EnvSSEHeartbeat bounds silence on the long-lived /events streams.
+	EnvSSEHeartbeat = "FLOWSPACE_SSE_HEARTBEAT_INTERVAL"
 	// EnvHiddenDirs extends the built-in hidden directory list (.workspace,
 	// .soothe). Comma-separated single path segments; see
 	// objectstore.NormalizeHiddenDirs.
@@ -103,6 +105,7 @@ var Vars = []Var{
 	{EnvTurnLimit, KindInt, "64", false, "service-wide in-flight agent turns (0 = unlimited, excess prompts get 429)"},
 	{EnvTaskWorkers, KindInt, "4", false, "task executor workers (must be > 0)"},
 	{EnvTaskScan, KindDuration, "5s", false, "task queue scan interval"},
+	{EnvSSEHeartbeat, KindDuration, "10s", false, "SSE comment heartbeat interval; must stay below client read-idle timeouts"},
 	{EnvHiddenDirs, KindString, "", false, "comma-separated extra hidden directory names (built-ins: .workspace, .soothe)"},
 	{EnvEmbeddingURL, KindURL, "", false, "OpenAI-compatible /embeddings base URL (empty disables vector memory)"},
 	{EnvEmbeddingAPIKey, KindSecret, "", false, "embeddings API key"},

@@ -52,6 +52,10 @@ type Config struct {
 	// Task executor sizing (FLOWSPACE_TASK_WORKERS / FLOWSPACE_TASK_SCAN_INTERVAL).
 	TaskWorkers      int
 	TaskScanInterval time.Duration
+	// SSEHeartbeat is how often a silent /events stream emits a comment
+	// heartbeat (FLOWSPACE_SSE_HEARTBEAT_INTERVAL). It must stay well below
+	// any read-idle timeout on the path to the client.
+	SSEHeartbeat time.Duration
 	// Embedding provider (OpenAI-compatible /embeddings endpoint) for the
 	// vector memory. Empty BaseURL disables vector memory.
 	EmbeddingBaseURL string
@@ -87,6 +91,7 @@ func Load() *Config {
 		HiddenDirs:         CSV(EnvHiddenDirs),
 		TaskWorkers:        int(Int64(EnvTaskWorkers, 4)),
 		TaskScanInterval:   Duration(EnvTaskScan, 5*time.Second),
+		SSEHeartbeat:       Duration(EnvSSEHeartbeat, 10*time.Second),
 		EmbeddingBaseURL:   Str(EnvEmbeddingURL, ""),
 		EmbeddingAPIKey:    Str(EnvEmbeddingAPIKey, ""),
 		EmbeddingModel:     Str(EnvEmbeddingModel, ""),

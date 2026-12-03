@@ -175,6 +175,17 @@ They are long-lived streams, not JSON responses: use `EventSource` (browser)
 or a streaming HTTP reader. The generated Go client models them as ordinary
 HTTP responses and does not provide event decoding.
 
+While a turn is silent (ACP dial/session load, LLM first token, long tool
+calls, task queueing) the server emits an SSE **comment** line
+`: keep-alive\n\n` every `FLOWSPACE_SSE_HEARTBEAT_INTERVAL` (default `10s`).
+Comments carry no `id`, are not events, are never persisted or replayed, and
+must be ignored by every client. They exist to keep proxies and streaming
+HTTP readers from treating a healthy turn as idle — the interval must stay
+below any read-idle timeout on the path. After a terminal `complete`/`error`
+event the heartbeats stop, but the stream stays open until the client
+disconnects (closing it server-side would trigger EventSource reconnects and
+replay the last completed turn).
+
 ## 9. Clients
 
 - **Go**: `pkg/client/client.gen.go` — generated from the same spec; see

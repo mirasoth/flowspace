@@ -146,6 +146,8 @@ spec:
               value: {{ .Values.config.taskWorkers | int | quote }}
             - name: FLOWSPACE_TASK_SCAN_INTERVAL
               value: {{ .Values.config.taskScanInterval | quote }}
+            - name: FLOWSPACE_SSE_HEARTBEAT_INTERVAL
+              value: {{ .Values.config.sseHeartbeatInterval | quote }}
             - name: FLOWSPACE_EMBEDDING_URL
               value: {{ .Values.config.embedding.url | quote }}
             - name: FLOWSPACE_EMBEDDING_MODEL

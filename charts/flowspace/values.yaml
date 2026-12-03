@@ -71,6 +71,9 @@ config:
   turnLimit: 64
   taskWorkers: 4
   taskScanInterval: "5s"
+  # Comment heartbeat for silent SSE streams. Must stay below any proxy /
+  # client read-idle timeout (e.g. xpark-flow agent.idleTimeoutS).
+  sseHeartbeatInterval: "10s"
   s3BucketLookup: "path"
   s3TLSEnabled: false
   s3Region: ""

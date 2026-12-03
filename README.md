@@ -133,6 +133,7 @@ All settings are `FLOWSPACE_*` environment variables. Common ones:
 | `FLOWSPACE_BASE_PATH` | | Optional API path prefix for reverse-proxy deployments |
 | `FLOWSPACE_CORS_ALLOWED_ORIGINS` | | Comma-separated browser origins allowed to call `/v1` (empty disables CORS) |
 | `FLOWSPACE_HIDDEN_DIRS` | *(empty)* | Extra hidden directory names; `.workspace` and `.soothe` are always hidden |
+| `FLOWSPACE_SSE_HEARTBEAT_INTERVAL` | `10s` | Comment heartbeat on silent `/events` streams; keep below client read-idle timeouts |
 | `FLOWSPACE_EMBEDDING_URL` | | Embeddings URL (enables vector memory) |
 
 Full list: [`server/internal/config/config.go`](server/internal/config/config.go)

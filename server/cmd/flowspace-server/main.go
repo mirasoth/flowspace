@@ -123,7 +123,7 @@ func main() {
 	// Domain wiring is collected in one facade; the transport layer only sees
 	// the generated ServerInterface plus a health probe.
 	svc := service.New(st, files, sessions, executor, mem)
-	handler := server.New(svc, cfg.MaxUploadBytes)
+	handler := server.New(svc, cfg.MaxUploadBytes).WithSSEHeartbeat(cfg.SSEHeartbeat)
 
 	healthz := func(c *gin.Context) {
 		if err := st.Ping(c.Request.Context()); err != nil {

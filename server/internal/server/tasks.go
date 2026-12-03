@@ -109,20 +109,7 @@ func (s *Server) GetTaskEvents(c *gin.Context, workspaceId gen.WorkspaceId, task
 	ch := b.Subscribe(rec.ID)
 	defer b.Unsubscribe(rec.ID, ch)
 
-	clientGone := ctx.Done()
-	for {
-		select {
-		case <-clientGone:
-			return
-		case ev, ok := <-ch:
-			if !ok {
-				return
-			}
-			if !writeSSEEvent(c, ev) {
-				return
-			}
-		}
-	}
+	streamSSEEvents(c, ch, s.sseHeartbeatInterval())
 }
 
 // ---- Vector memory ----

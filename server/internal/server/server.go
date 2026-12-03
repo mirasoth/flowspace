@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -22,16 +23,40 @@ import (
 	domainerr "github.com/mirasoth/flowspace/pkg/errors"
 )
 
+// DefaultSSEHeartbeat bounds how long an /events stream may stay silent.
+// Agent turns can be quiet for minutes (ACP dial/session load, LLM first
+// token, long tool calls); without a comment line, a read-idle timeout on
+// any hop kills a perfectly healthy turn.
+const DefaultSSEHeartbeat = 10 * time.Second
+
 // Server wires the generated handlers to the service facade.
 type Server struct {
 	svc            *service.Flowspace
 	maxUploadBytes int64
+	sseHeartbeat   time.Duration
 }
 
 // New builds the handler set. All business dependencies arrive through one
 // facade so the transport layer stays independent of the domain wiring.
 func New(svc *service.Flowspace, maxUploadBytes int64) *Server {
-	return &Server{svc: svc, maxUploadBytes: maxUploadBytes}
+	return &Server{svc: svc, maxUploadBytes: maxUploadBytes, sseHeartbeat: DefaultSSEHeartbeat}
+}
+
+// WithSSEHeartbeat overrides the SSE comment heartbeat interval. A
+// non-positive value keeps the default; the interval must stay well below
+// any read-idle timeout between the server and its clients.
+func (s *Server) WithSSEHeartbeat(interval time.Duration) *Server {
+	if interval > 0 {
+		s.sseHeartbeat = interval
+	}
+	return s
+}
+
+func (s *Server) sseHeartbeatInterval() time.Duration {
+	if s.sseHeartbeat > 0 {
+		return s.sseHeartbeat
+	}
+	return DefaultSSEHeartbeat
 }
 
 // ---- helpers: thin adapters over the single error exit ----
@@ -526,20 +551,7 @@ func (s *Server) GetSessionEvents(c *gin.Context, workspaceId gen.WorkspaceId, s
 		return
 	}
 
-	clientGone := ctx.Done()
-	for {
-		select {
-		case <-clientGone:
-			return
-		case ev, ok := <-ch:
-			if !ok {
-				return
-			}
-			if !writeSSEEvent(c, ev) {
-				return
-			}
-		}
-	}
+	streamSSEEvents(c, ch, s.sseHeartbeatInterval())
 }
 
 func writeSSE(c *gin.Context, event, data string) bool {
@@ -561,4 +573,53 @@ func writeSSEEvent(c *gin.Context, ev session.Event) bool {
 	}
 	c.Writer.Flush()
 	return true
+}
+
+// writeSSEHeartbeat emits an SSE comment line. Comments are ignored by
+// EventSource and by line-based parsers, carry no id, and never enter the
+// transcript — but every line resets the client's read-idle timer.
+func writeSSEHeartbeat(c *gin.Context) bool {
+	if _, err := fmt.Fprint(c.Writer, ": keep-alive\n\n"); err != nil {
+		return false
+	}
+	c.Writer.Flush()
+	return true
+}
+
+// streamSSEEvents pumps broadcaster events into an SSE response, keeping the
+// connection warm while the agent is silent. The loop deliberately stays open
+// after a terminal event: clients own the disconnect, and closing here would
+// make EventSource reconnect and replay the last completed turn.
+func streamSSEEvents(c *gin.Context, ch <-chan session.Event, interval time.Duration) {
+	if interval <= 0 {
+		interval = DefaultSSEHeartbeat
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	heartbeat := ticker.C
+	clientGone := c.Request.Context().Done()
+	for {
+		select {
+		case <-clientGone:
+			return
+		case <-heartbeat:
+			if !writeSSEHeartbeat(c) {
+				return
+			}
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			if !writeSSEEvent(c, ev) {
+				return
+			}
+			if ev.Type == "complete" || ev.Type == "error" {
+				// Terminal events end the turn, not the subscription: late
+				// updates (e.g. session_updated) still arrive, but the
+				// now-pointless heartbeats stop.
+				heartbeat = nil
+				ticker.Stop()
+			}
+		}
+	}
 }
