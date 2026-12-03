@@ -73,12 +73,8 @@ The config is mounted with subPath, which does not live-update: after any
 Set flowjet.provider.apiKey (or flowjet.existingSecret) so the agent can reach
 its LLM provider; without it, agent turns will fail to produce responses.
 {{- end }}
-{{- if eq .Values.flowjet.state.backend "postgresql" }}
 flowjet/soothe agent state (checkpointer, metadata, memory, vectors) uses
 PostgreSQL/pgvector in dedicated soothe_* databases on the configured instance.
-{{- else }}
-flowjet/soothe agent state uses SQLite (flowjet.state.backend=sqlite).
-{{- end }}
 {{- else }}
 
 Agent sessions require an ACP agent (flowjet). flowjet.enabled=false, so point

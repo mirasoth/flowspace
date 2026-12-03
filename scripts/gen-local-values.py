@@ -28,7 +28,7 @@ IGNORED_VARS = {"VAR"}
 # The chart injects this DSN from a Secret; it is not a value to collect locally.
 CHART_SUPPLIED_VARS = {"SOOTHE_POSTGRES_BASE_DSN"}
 
-# Replacements for desktop sqlite/sqlite_vec state config. The DSN reference is
+# Required PostgreSQL/pgvector agent-state blocks. The DSN reference is
 # resolved in the pod, so no credentials are written into the generated values.
 PG_STATE_BLOCKS = {
     "persistence": """persistence:
@@ -170,8 +170,8 @@ def _replace_os_sandbox_block(sandbox_enabled: bool, network_restricted: bool) -
     )
 
 
-def _use_postgres(nano: str) -> str:
-    """Replace desktop sqlite/sqlite_vec state config with PostgreSQL/pgvector.
+def _enforce_postgres(nano: str) -> str:
+    """Replace any legacy agent-state config with PostgreSQL/pgvector.
 
     The chart injects SOOTHE_POSTGRES_BASE_DSN into the flowjet pod, so the
     embedded copy only carries the reference. All other keys stay verbatim.
@@ -209,7 +209,7 @@ def main() -> None:
         contents[name] = src.read_text()
     sandbox = _sandbox_enabled()
     network = _network_restricted()
-    contents["nano.yml"] = _use_postgres(
+    contents["nano.yml"] = _enforce_postgres(
         _adapt_for_container(contents["nano.yml"], sandbox, network)
     )
 

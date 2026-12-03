@@ -93,9 +93,9 @@ optional policy object. Agent state stays on the PVC (`FLOWJET_HOME` and
 
 ## Agent state (PostgreSQL)
 
-By default `flowjet.state.backend=postgresql`: soothe persistence, the thread
-checkpointer, memory and the vector store all use PostgreSQL/pgvector instead
-of SQLite. The base DSN is derived from the bundled PostgreSQL service (or from
+`flowjet.state.backend=postgresql` is the only supported backend: soothe
+persistence, the thread checkpointer, memory and the vector store all use
+PostgreSQL/pgvector. The base DSN is derived from the bundled PostgreSQL service (or from
 `externalDatabase` when the bundled instance is disabled) and injected into
 the agent pod as `SOOTHE_POSTGRES_BASE_DSN` from a dedicated Secret. Soothe
 appends the database names from `flowjet.state.postgresDatabases`
@@ -108,7 +108,7 @@ provider and the `pgvector:soothe_default` collection.
 ```yaml
 flowjet:
   state:
-    backend: postgresql          # set to sqlite for the legacy sqlite/sqlite_vec behavior
+    backend: postgresql          # only supported value; anything else fails rendering
     postgresBaseDsn: ""          # optional override, e.g. postgresql://user:pass@db:5432
     postgresDatabases:
       checkpoints: soothe_checkpoints
@@ -132,9 +132,10 @@ Notes for external PostgreSQL:
 - `flowjet.existingSecret` only supplies LLM credentials; the DSN always comes
   from the chart-managed `<release>-flowjet-postgres` Secret.
 - With `flowjet.config.fromFiles=true`, your `nano.yml` must reference
-  `${SOOTHE_POSTGRES_BASE_DSN}` (or keep `backend: sqlite`). The chart injects
-  the variable for both config modes; `scripts/gen-local-values.py` rewrites a
-  desktop SQLite config to this PostgreSQL shape automatically.
+  `${SOOTHE_POSTGRES_BASE_DSN}` and declare the PostgreSQL/pgvector state
+  contract. The chart injects the variable for both config modes and rejects
+  verbatim configs that do not. `scripts/gen-local-values.py` produces this
+  shape automatically.
 
 ## Use your real `~/.flowjet/config`
 
@@ -149,8 +150,8 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 
 The generated file contains real keys and is never packaged. The generator
 adapts the desktop config for Linux (sandbox on, landlock, no network policy)
-and rewrites sqlite/sqlite_vec agent state to PostgreSQL/pgvector, without
-modifying your source files. `FLOWSPACE_FLOWJET_NETWORK=1` enables
+and enforces the PostgreSQL/pgvector agent-state contract, without modifying
+your source files. `FLOWSPACE_FLOWJET_NETWORK=1` enables
 network isolation; `FLOWSPACE_FLOWJET_SANDBOX=0` disables the sandbox. You can
 also pass files directly with `--set-file flowjet.config.nanoContent=...` and
 `sootheContent=...`; minimal examples are in
@@ -194,7 +195,7 @@ database, flowjet derives its base DSN from `externalDatabase` (see
 | `flowjet.agent.*` / `watchedSubdirs` | Flowspace defaults | Agent identity, rules, S3-synced folders |
 | `flowjet.nano.sandbox.enabled` | `true` | File isolation |
 | `flowjet.nano.sandbox.network` | `false` | `true` isolates all egress via bwrap |
-| `flowjet.state.backend` | `postgresql` | Agent state backend (`sqlite` for legacy behavior) |
+| `flowjet.state.backend` | `postgresql` | Only supported agent-state backend; other values fail rendering |
 | `flowjet.state.postgresBaseDsn` | `""` | Base DSN override (no database / query); empty = derived |
 | `flowjet.state.postgresDatabases` | `soothe_*` | Databases soothe auto-creates under the base DSN |
 | `flowjet.state.vectorStore` | `pgvector` / `soothe_default` | Vector provider, collection and index type |

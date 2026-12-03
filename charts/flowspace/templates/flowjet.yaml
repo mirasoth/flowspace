@@ -1,18 +1,19 @@
 {{/* flowjet: ACP agent for flowspace.
      flowspace dials ws://<service>:8618/acp; both sides use the same S3
      workspace tree, bucket and credentials. nano.yml + soothe.yml are always
-     mounted. Set config.fromFiles=true to supply both file contents via
-     --set-file; credentials stay in env, never in the ConfigMap. */}}
+     mounted. Agent state is PostgreSQL/pgvector only. Set config.fromFiles=true
+     to supply both file contents via --set-file; credentials stay in env, never
+     in the ConfigMap. */}}
 {{- if .Values.flowjet.enabled }}
 {{- $fj := .Values.flowjet }}
 {{- $full := include "flowspace.flowjet.fullname" . }}
 {{- $labels := include "flowspace.labels" . }}
 {{- $fromFiles := $fj.config.fromFiles }}
 {{- $state := $fj.state }}
-{{- if not (has $state.backend (list "postgresql" "sqlite")) }}
-{{- fail "flowjet.state.backend must be postgresql or sqlite" }}
+{{- if ne $state.backend "postgresql" }}
+{{- fail "flowjet.state.backend must be postgresql; legacy file-backed state is not supported" }}
 {{- end }}
-{{- if and (eq $state.backend "postgresql") (not $state.postgresBaseDsn) (not .Values.postgresql.enabled) (not .Values.externalDatabase.dsn) (not .Values.externalDatabase.host) }}
+{{- if and (not $state.postgresBaseDsn) (not .Values.postgresql.enabled) (not .Values.externalDatabase.dsn) (not .Values.externalDatabase.host) }}
 {{- fail "flowjet.state.backend=postgresql requires the bundled PostgreSQL, externalDatabase, or flowjet.state.postgresBaseDsn" }}
 {{- end }}
 {{- /* Require both config files: an empty nano.yml loads no providers. */}}
@@ -22,6 +23,10 @@
 {{- end }}
 {{- if not $fj.config.sootheContent }}
 {{- fail "flowjet.config.fromFiles=true requires flowjet.config.sootheContent (verbatim soothe.yml contents). Run scripts/gen-local-values.py or pass --set-file flowjet.config.sootheContent=... ." }}
+{{- end }}
+{{- $nano := lower ($fj.config.nanoContent | default "") }}
+{{- if not (and (contains "default_backend: postgresql" $nano) (contains "postgres_base_dsn" $nano) (contains "${soothe_postgres_base_dsn}" $nano) (contains "provider_type: pgvector" $nano)) }}
+{{- fail "flowjet.config.fromFiles=true requires the 0.1.3 PostgreSQL/pgvector nano.yml contract" }}
 {{- end }}
 {{- end }}
 ---
@@ -65,7 +70,6 @@ data:
     embedding_profile:
       model_role: {{ $fj.nano.embeddingProfile.modelRole | quote }}
       embedding_dims: {{ $fj.nano.embeddingProfile.dims | int }}
-    {{- if eq $state.backend "postgresql" }}
     # PostgreSQL/pgvector: soothe persistence, thread checkpointer, memory and
     # vector index. ${SOOTHE_POSTGRES_BASE_DSN} is expanded from a Secret-backed
     # pod env var; soothe appends one of the database names below to the base DSN.
@@ -87,21 +91,6 @@ data:
         grpc_port: 50051
     vector_store_router:
       default: {{ printf "%s:%s" $state.vectorStore.name $state.vectorStore.collection | quote }}
-    {{- else }}
-    # sqlite + sqlite_vec keep this plane dependency-free (no extra PG DBs).
-    persistence:
-      default_backend: sqlite
-    vector_stores:
-      - name: sqlite_vec_dev
-        provider_type: sqlite_vec
-        dsn: null
-        index_type: hnsw
-        url: null
-        api_key: null
-        grpc_port: 50051
-    vector_store_router:
-      default: sqlite_vec_dev:soothe_default
-    {{- end }}
     # Agent identity and deliverables rules (ignored when config.fromFiles=true).
     agent:
       name: {{ $fj.agent.name | quote }}
@@ -169,7 +158,6 @@ stringData:
 {{- end }}
 ---
 {{- end }}
-{{- if eq $state.backend "postgresql" }}
 # Agent-state DSN is kept in its own Secret so flowjet.existingSecret (LLM keys)
 # does not have to carry infrastructure credentials.
 apiVersion: v1
@@ -183,7 +171,6 @@ type: Opaque
 stringData:
   SOOTHE_POSTGRES_BASE_DSN: {{ include "flowspace.soothePostgresBaseDSN" . | quote }}
 ---
-{{- end }}
 {{- if $fj.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -228,7 +215,7 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if and (eq $state.backend "postgresql") .Values.postgresql.enabled }}
+      {{- if .Values.postgresql.enabled }}
       # Soothe provisions its databases at startup; wait for the bundled PG first.
       initContainers:
         - name: wait-for-postgresql
@@ -265,14 +252,12 @@ spec:
               value: soothe
             - name: FLOWJET_READY_TIMEOUT
               value: "30"
-            {{- if eq $state.backend "postgresql" }}
             # Expanded as ${SOOTHE_POSTGRES_BASE_DSN} in nano.yml.
             - name: SOOTHE_POSTGRES_BASE_DSN
               valueFrom:
                 secretKeyRef:
                   name: {{ $full }}-postgres
                   key: SOOTHE_POSTGRES_BASE_DSN
-            {{- end }}
             {{- if not $fromFiles }}
             - name: DASHSCOPE_BASE_URL
               value: {{ $fj.provider.baseUrl | quote }}

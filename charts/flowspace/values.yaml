@@ -165,7 +165,7 @@ flowjet:
   # index. Defaults to PostgreSQL/pgvector on the same instance as the server;
   # soothe creates the four databases below under the base DSN on first start.
   state:
-    backend: postgresql # postgresql | sqlite (sqlite = legacy local behavior)
+    backend: postgresql # PostgreSQL-only; any other value fails chart rendering
     postgresBaseDsn: "" # base DSN without a database; empty = bundled PG / externalDatabase
     postgresDatabases:
       checkpoints: soothe_checkpoints
