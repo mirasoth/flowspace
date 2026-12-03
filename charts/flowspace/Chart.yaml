@@ -2,9 +2,9 @@ apiVersion: v2
 name: flowspace
 description: Deploy flowspace (server, PostgreSQL/pgvector, MinIO and the flowjet ACP execution plane) on Kubernetes.
 type: application
-version: 0.1.1
+version: 0.1.2
 # Keep in sync with internal/version.Version (the server's reported version).
-appVersion: "0.1.1"
+appVersion: "0.1.2"
 home: https://github.com/mirasoth/flowspace
 sources:
   - https://github.com/mirasoth/flowspace

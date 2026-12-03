@@ -8,4 +8,4 @@ package version
 const Name = "flowspace"
 
 // Version is the server version. Overridable at build time via ldflags.
-var Version = "0.1.1"
+var Version = "0.1.2"
