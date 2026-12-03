@@ -1,10 +1,32 @@
 # External Identity Integration — Design Draft
 
 - **Date**: 2026-12-02
-- **Revised**: 2026-12-03 — flowjet's role corrected after codebase verification (§3.2)
+- **Revised**: 2026-12-03 — flowjet's role corrected after codebase verification (§3.2); trust-model decision recorded (§0)
 - **Status**: Draft (pending user approval)
 - **Scope**: flowspace server (`server/`) — authentication boundary only
 - **Mode**: BRAINSTORM output, pre-RFC
+
+## 0. Decision Log
+
+- **2026-12-03 — Trust model: token overrides (user decision, recorded)**.
+  The effective owner id resolves in this strict order:
+
+  1. **Valid bearer token present** → owner = the token's subject (the
+     configured claim, default `sub`). `X-Owner` is **ignored** whenever a
+     token is present.
+  2. **No token** → `X-Owner` header (trusted as-is, exactly as today).
+  3. **No `X-Owner`** → `FLOWSPACE_OWNER` env var.
+  4. **Nothing set** → `local` (existing default).
+
+  Consequences for this draft:
+
+  - The exclusive `FLOWSPACE_AUTH_MODE=owner|token` switch proposed in §6.2
+    is **superseded**: the token layer is *layered on top of* the owner
+    path, not a replacement for it. Token verification coexists with the
+    X-Owner fallback chain.
+  - Behavior when a *presented* token fails verification (401 vs fallback),
+    the activation mechanism, and strictness options remain open — tracked
+    in §8 (items 1–2) and being settled via design gates.
 
 ## 1. Problem Statement
 
@@ -384,18 +406,43 @@ with request id).
 | Breaking existing clients | Token mode is opt-in (`FLOWSPACE_AUTH_MODE=token`); default behavior byte-identical to today; spec changes additive-only, guarded by `make check-api` |
 | Baseline spec has a legacy `BearerAuth` name collision | New scheme named `BearerTokenAuth` — no collision with the v0.1.0 baseline's `BearerAuth` |
 
-## 8. Open Questions (for RFC stage)
+## 8. Open Questions (being settled via design gates, 2026-12-03)
 
-1. **Service principals**: should a token with a `client_credentials`-style
+**Fallout of the §0 trust-model decision:**
+
+1. **Invalid-token behavior**: when the token layer is active and a presented
+   token fails verification (bad signature, expired, malformed), reject with
+   `401` or fall back to the X-Owner chain?
+2. **Activation & strictness**: is the token layer activated by the presence
+   of `FLOWSPACE_AUTH_JWKS_URL` alone (replacing the superseded
+   `FLOWSPACE_AUTH_MODE` enum)? Should a strict flag let deployments reject
+   tokenless requests entirely (disable the X-Owner fallback)?
+3. **Error response shape**: should token-layer `401`s carry
+   `WWW-Authenticate: Bearer` (RFC 6750) alongside the JSON envelope? How
+   granular are client-facing error reasons?
+4. **Token scopes**: does v1 validate any scope/role claim, or is the token
+   purely an identity (owner-id) source?
+
+**Token validation & issuer/key configuration:**
+
+5. **Issuer/audience assertions**: keep the draft's optional-config approach
+   (`FLOWSPACE_AUTH_ISSUER`/`AUDIENCE` validated only when set), make them
+   mandatory, or skip in v1?
+6. **Verification key source**: JWKS URL only, or also a static PEM public
+   key / shared-secret HMAC for issuers without JWKS?
+7. **Clock skew**: allow configurable leeway (e.g. 30s) for `exp`/`nbf`?
+   Proposed default: 60s, no env var until needed (YAGNI).
+
+**Carried over from the original draft:**
+
+8. **Service principals**: should a token with a `client_credentials`-style
    marker map to `KindService` instead of `KindUser`? v1 draft: always
    `KindUser`; revisit if the identity service issues service tokens.
-2. **SSE token passing**: is gateway-fronted SSE acceptable for the reference
+9. **SSE token passing**: is gateway-fronted SSE acceptable for the reference
    UI in token mode, or should we add a short-lived signed stream-ticket
    endpoint (POST → one-time ticket → `?ticket=` on the SSE GET)? Deferred —
    the gateway pattern covers it today.
-3. **Clock skew**: allow configurable leeway (e.g. 30s) for `exp`/`nbf`?
-   Proposed default: 60s, no env var until needed (YAGNI).
-4. **Multiple JWKS sources**: out of scope for v1 (one identity service).
+10. **Multiple JWKS sources**: out of scope for v1 (one identity service).
 
 ## 9. Success Criteria
 
