@@ -4,8 +4,11 @@ name: Release
 # ALIYUN_REGISTRY_USERNAME / ALIYUN_REGISTRY_PASSWORD secrets as flowjet.
 
 on:
+  # Images are published only from tags (and manual dispatch). Building on
+  # `push: branches: [main]` as well made a normal "push commit + push tag"
+  # release fire two full multi-arch builds on the same SHA; the concurrency
+  # group below then serialized them, doubling the release wall clock.
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -22,9 +25,8 @@ on:
 permissions:
   contents: read
 
-# Serialize ALL release builds on the :latest tag. Keying only on github.ref
-# would let a main push and a v* tag push run concurrently and race to write
-# :latest. cancel-in-progress: false queues them instead of dropping a release.
+# Serialize ALL release builds on the :latest tag, whatever ref triggered
+# them. cancel-in-progress: false queues them instead of dropping a release.
 concurrency:
   group: release-latest
   cancel-in-progress: false
@@ -39,6 +41,10 @@ jobs:
   image:
     name: Build & push flowspace images
     runs-on: ubuntu-latest
+    # A stalled ACR push has been observed taking ~21min (job 23.4min total).
+    # Bound the wait without killing that slow-but-successful case: the default
+    # is 6h, which would hold the :latest concurrency group for hours.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -86,9 +92,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Version stamp: $version (sha-$short_sha)"
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
+      # No QEMU: the build stage runs on $BUILDPLATFORM and cross-compiles,
+      # and both runtime stages are FROM + COPY only (no target-arch RUN).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -114,8 +119,10 @@ jobs:
           # ACR rejects buildx's OCI attestation manifests.
           provenance: false
           sbom: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Explicit scope keeps tag and manual runs on the same cache key
+          # (the web build has its own scope so neither evicts the other).
+          cache-from: type=gha,scope=flowspace-server
+          cache-to: type=gha,mode=max,scope=flowspace-server
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

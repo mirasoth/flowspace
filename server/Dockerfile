@@ -4,14 +4,17 @@
 # Build stage runs on the host arch and cross-compiles with GOOS/GOARCH
 # (CGO is disabled, so arm64 binaries need no QEMU emulation).
 # Declare TARGET* only before the final go build so earlier layers stay shared.
-FROM --platform=$BUILDPLATFORM registry.cn-hangzhou.aliyuncs.com/lacogito/golang:1.25-alpine3.23 AS build
+# The base image MUST match the `go` directive in go.mod: with Go 1.25 +
+# GOTOOLCHAIN=auto, every cold build downloaded the ~290MB go1.27.1 toolchain
+# module into GOMODCACHE, which the GHA layer cache then re-imported on every
+# run and mode=max re-exported at the end of every build.
+FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine3.23 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-ARG GOPROXY=https://goproxy.cn,direct
-# go.mod requires >= 1.27.1; GOTOOLCHAIN=auto lets Go 1.25 download the
-# matching toolchain automatically (needs git for toolchain bootstrap).
-RUN apk add --no-cache git
-ENV GOTOOLCHAIN=auto
+ARG GOPROXY=https://proxy.golang.org,direct
+# `local` turns any future version drift into a loud build failure instead of
+# silently reintroducing that toolchain download. Override GOPROXY for CN.
+ENV GOTOOLCHAIN=local
 RUN GOPROXY=${GOPROXY} go mod download
 COPY . .
 ARG TARGETOS
@@ -23,10 +26,11 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -ldflags "-X github.com/mirasoth/flowspace/internal/version.Version=${BUILD_VERSION}" \
     -o /out/flowspace-server ./cmd/flowspace-server
 
-# Runtime stage is COPY-only per-arch — no RUN, so no emulation needed either.
+# Runtime stage is FROM + COPY only: no target-arch RUN, so a linux/arm64
+# build needs no QEMU either. The numeric UID matches the chart's
+# podSecurityContext (runAsUser / fsGroup = 1000) without creating an account.
 FROM registry.cn-hangzhou.aliyuncs.com/lacogito/alpine:3.21
-RUN addgroup -S nonroot && adduser -S nonroot -G nonroot
 COPY --from=build /out/flowspace-server /flowspace-server
 EXPOSE 8620
-USER nonroot
+USER 1000:1000
 ENTRYPOINT ["/flowspace-server"]

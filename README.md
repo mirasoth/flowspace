@@ -98,8 +98,10 @@ curl http://127.0.0.1:8620/healthz
 ```
 
 Images default to Aliyun ACR (`registry.cn-hangzhou.aliyuncs.com/lacogito/flowspace-server`
-and `flowspace-web`), published by the release workflow with the same
-`ALIYUN_REGISTRY_USERNAME` / `ALIYUN_REGISTRY_PASSWORD` secrets as flowjet.
+and `flowspace-web`), published by the release workflow on `v*` tags (or a
+manual `workflow_dispatch`) with the same `ALIYUN_REGISTRY_USERNAME` /
+`ALIYUN_REGISTRY_PASSWORD` secrets as flowjet. A normal push to `main` runs CI
+only — it does not publish images.
 Override `image.repository` / `image.tag` to use your own registry.
 
 To use your real `~/.flowjet/config` in a local cluster, see
