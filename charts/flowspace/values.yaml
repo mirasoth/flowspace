@@ -161,6 +161,22 @@ flowjet:
     storageClass: ""
     accessMode: ReadWriteOnce
     mountPath: /flowjet
+  # Agent state: soothe persistence, thread checkpointer, memory and vector
+  # index. Defaults to PostgreSQL/pgvector on the same instance as the server;
+  # soothe creates the four databases below under the base DSN on first start.
+  state:
+    backend: postgresql # postgresql | sqlite (sqlite = legacy local behavior)
+    postgresBaseDsn: "" # base DSN without a database; empty = bundled PG / externalDatabase
+    postgresDatabases:
+      checkpoints: soothe_checkpoints
+      metadata: soothe_metadata
+      vectors: soothe_vectors
+      memory: soothe_memory
+    vectorStore:
+      name: pgvector
+      providerType: pgvector
+      collection: soothe_default
+      indexType: hnsw
   resources: {}
   podSecurityContext: # 997 = flowjet image uid/gid
     runAsNonRoot: true

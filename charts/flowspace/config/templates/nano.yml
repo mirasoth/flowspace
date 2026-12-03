@@ -1,6 +1,7 @@
 # Minimal flowjet nano profile for flowspace.
 # Same user-facing keys the chart renders from values.yaml; omit other settings
-# so flowjet's own defaults apply. ${VAR} values come from the pod environment.
+# so flowjet's own defaults apply. ${VAR} values come from the pod environment;
+# the chart injects SOOTHE_POSTGRES_BASE_DSN from a Secret (no database segment).
 
 providers:
   - name: dashscope
@@ -26,6 +27,26 @@ active_router_profile: production
 embedding_profile:
   model_role: dashscope:text-embedding-v4
   embedding_dims: 1536
+
+# PostgreSQL/pgvector: soothe creates these databases under the base DSN.
+persistence:
+  default_backend: postgresql
+  postgres_base_dsn: "${SOOTHE_POSTGRES_BASE_DSN}"
+  postgres_databases:
+    checkpoints: soothe_checkpoints
+    metadata: soothe_metadata
+    vectors: soothe_vectors
+    memory: soothe_memory
+vector_stores:
+  - name: pgvector
+    provider_type: pgvector
+    dsn: null # auto-resolved to the vectors database
+    index_type: hnsw
+    url: null
+    api_key: null
+    grpc_port: 50051
+vector_store_router:
+  default: pgvector:soothe_default
 
 agent:
   name: "Flowspace Agent"

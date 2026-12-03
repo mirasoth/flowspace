@@ -2,7 +2,10 @@
 
 Deploys the flowspace server, PostgreSQL (pgvector), MinIO, the flowjet agent,
 and optionally the web UI. The server and agent share one S3 workspace tree, so
-files written through the API and by the agent appear together.
+files written through the API and by the agent appear together. Both also use
+the same PostgreSQL instance: flowspace metadata in its own database, and
+flowjet/soothe agent state (checkpointer, metadata, memory, vectors) in four
+dedicated `soothe_*` databases.
 
 Commands below run from the repository root.
 
@@ -22,7 +25,8 @@ helm upgrade --install flowspace ./charts/flowspace \
 
 `flowjet.provider.apiKey` is required for agent turns. Change
 `postgresql.auth.password` and `minio.auth.rootPassword` for production — the
-defaults are development-only.
+defaults are development-only. On first start, soothe creates its four
+databases under the bundled PostgreSQL instance; no extra setup is needed.
 
 ## Access
 
@@ -87,6 +91,51 @@ bwrap (all egress denied); `flowjet.nano.sandbox.networkPolicy` accepts an
 optional policy object. Agent state stays on the PVC (`FLOWJET_HOME` and
 `SOOTHE_HOME` are pinned to `/flowjet`).
 
+## Agent state (PostgreSQL)
+
+By default `flowjet.state.backend=postgresql`: soothe persistence, the thread
+checkpointer, memory and the vector store all use PostgreSQL/pgvector instead
+of SQLite. The base DSN is derived from the bundled PostgreSQL service (or from
+`externalDatabase` when the bundled instance is disabled) and injected into
+the agent pod as `SOOTHE_POSTGRES_BASE_DSN` from a dedicated Secret. Soothe
+appends the database names from `flowjet.state.postgresDatabases`
+(`soothe_checkpoints`, `soothe_metadata`, `soothe_vectors`, `soothe_memory`)
+and creates them on startup, so the agent never shares a database with the
+flowspace server. Checkpointer and durability inherit `default_backend`, so
+conversations survive agent restarts; vector memory uses the `pgvector`
+provider and the `pgvector:soothe_default` collection.
+
+```yaml
+flowjet:
+  state:
+    backend: postgresql          # set to sqlite for the legacy sqlite/sqlite_vec behavior
+    postgresBaseDsn: ""          # optional override, e.g. postgresql://user:pass@db:5432
+    postgresDatabases:
+      checkpoints: soothe_checkpoints
+      metadata: soothe_metadata
+      vectors: soothe_vectors
+      memory: soothe_memory
+    vectorStore:
+      name: pgvector
+      providerType: pgvector
+      collection: soothe_default
+      indexType: hnsw
+```
+
+Notes for external PostgreSQL:
+
+- The credentials need `CREATEDB` so soothe can provision the four databases;
+  otherwise pre-create them and point `postgresBaseDsn` at a suitable role.
+- `postgresBaseDsn` is a **base** DSN: no database path and no query string
+  (soothe appends `/<database>` itself). For TLS, set `PGSSLMODE` through
+  `flowjet.extraEnv` instead of `?sslmode=...` in the DSN.
+- `flowjet.existingSecret` only supplies LLM credentials; the DSN always comes
+  from the chart-managed `<release>-flowjet-postgres` Secret.
+- With `flowjet.config.fromFiles=true`, your `nano.yml` must reference
+  `${SOOTHE_POSTGRES_BASE_DSN}` (or keep `backend: sqlite`). The chart injects
+  the variable for both config modes; `scripts/gen-local-values.py` rewrites a
+  desktop SQLite config to this PostgreSQL shape automatically.
+
 ## Use your real `~/.flowjet/config`
 
 Generate a gitignored values file that embeds your config and `${VAR}` values:
@@ -100,7 +149,8 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 
 The generated file contains real keys and is never packaged. The generator
 adapts the desktop config for Linux (sandbox on, landlock, no network policy)
-without modifying your source files. `FLOWSPACE_FLOWJET_NETWORK=1` enables
+and rewrites sqlite/sqlite_vec agent state to PostgreSQL/pgvector, without
+modifying your source files. `FLOWSPACE_FLOWJET_NETWORK=1` enables
 network isolation; `FLOWSPACE_FLOWJET_SANDBOX=0` disables the sandbox. You can
 also pass files directly with `--set-file flowjet.config.nanoContent=...` and
 `sootheContent=...`; minimal examples are in
@@ -125,7 +175,9 @@ helm install flowspace ./charts/flowspace \
 
 External agent: `--set flowjet.enabled=false --set config.acpAgentUrl=ws://my-flowjet:8618/acp`.
 Credentials can also come from a pre-created Secret: `--set existingSecret=my-secret`
-(keys `dsn`, `s3AccessKey`, `s3SecretKey`, `embeddingApiKey`).
+(keys `dsn`, `s3AccessKey`, `s3SecretKey`, `embeddingApiKey`). With an external
+database, flowjet derives its base DSN from `externalDatabase` (see
+[Agent state](#agent-state-postgresql) for the `CREATEDB` / TLS caveats).
 
 ## Key values
 
@@ -142,6 +194,10 @@ Credentials can also come from a pre-created Secret: `--set existingSecret=my-se
 | `flowjet.agent.*` / `watchedSubdirs` | Flowspace defaults | Agent identity, rules, S3-synced folders |
 | `flowjet.nano.sandbox.enabled` | `true` | File isolation |
 | `flowjet.nano.sandbox.network` | `false` | `true` isolates all egress via bwrap |
+| `flowjet.state.backend` | `postgresql` | Agent state backend (`sqlite` for legacy behavior) |
+| `flowjet.state.postgresBaseDsn` | `""` | Base DSN override (no database / query); empty = derived |
+| `flowjet.state.postgresDatabases` | `soothe_*` | Databases soothe auto-creates under the base DSN |
+| `flowjet.state.vectorStore` | `pgvector` / `soothe_default` | Vector provider, collection and index type |
 | `flowjet.config.fromFiles` | `false` | Use verbatim local config |
 | `postgresql.enabled` / `minio.enabled` | `true` | Bundle Postgres / MinIO |
 | `ingress.enabled` / `web.enabled` | `false` | Expose via Ingress / deploy web UI |

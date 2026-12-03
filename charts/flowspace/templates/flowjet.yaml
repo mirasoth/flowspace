@@ -8,6 +8,13 @@
 {{- $full := include "flowspace.flowjet.fullname" . }}
 {{- $labels := include "flowspace.labels" . }}
 {{- $fromFiles := $fj.config.fromFiles }}
+{{- $state := $fj.state }}
+{{- if not (has $state.backend (list "postgresql" "sqlite")) }}
+{{- fail "flowjet.state.backend must be postgresql or sqlite" }}
+{{- end }}
+{{- if and (eq $state.backend "postgresql") (not $state.postgresBaseDsn) (not .Values.postgresql.enabled) (not .Values.externalDatabase.dsn) (not .Values.externalDatabase.host) }}
+{{- fail "flowjet.state.backend=postgresql requires the bundled PostgreSQL, externalDatabase, or flowjet.state.postgresBaseDsn" }}
+{{- end }}
 {{- /* Require both config files: an empty nano.yml loads no providers. */}}
 {{- if $fromFiles }}
 {{- if not $fj.config.nanoContent }}
@@ -58,6 +65,29 @@ data:
     embedding_profile:
       model_role: {{ $fj.nano.embeddingProfile.modelRole | quote }}
       embedding_dims: {{ $fj.nano.embeddingProfile.dims | int }}
+    {{- if eq $state.backend "postgresql" }}
+    # PostgreSQL/pgvector: soothe persistence, thread checkpointer, memory and
+    # vector index. ${SOOTHE_POSTGRES_BASE_DSN} is expanded from a Secret-backed
+    # pod env var; soothe appends one of the database names below to the base DSN.
+    persistence:
+      default_backend: postgresql
+      postgres_base_dsn: "${SOOTHE_POSTGRES_BASE_DSN}"
+      postgres_databases:
+        checkpoints: {{ $state.postgresDatabases.checkpoints | quote }}
+        metadata: {{ $state.postgresDatabases.metadata | quote }}
+        vectors: {{ $state.postgresDatabases.vectors | quote }}
+        memory: {{ $state.postgresDatabases.memory | quote }}
+    vector_stores:
+      - name: {{ $state.vectorStore.name | quote }}
+        provider_type: {{ $state.vectorStore.providerType }}
+        dsn: null # auto-resolved to the vectors database from postgres_base_dsn
+        index_type: {{ $state.vectorStore.indexType }}
+        url: null
+        api_key: null
+        grpc_port: 50051
+    vector_store_router:
+      default: {{ printf "%s:%s" $state.vectorStore.name $state.vectorStore.collection | quote }}
+    {{- else }}
     # sqlite + sqlite_vec keep this plane dependency-free (no extra PG DBs).
     persistence:
       default_backend: sqlite
@@ -71,6 +101,7 @@ data:
         grpc_port: 50051
     vector_store_router:
       default: sqlite_vec_dev:soothe_default
+    {{- end }}
     # Agent identity and deliverables rules (ignored when config.fromFiles=true).
     agent:
       name: {{ $fj.agent.name | quote }}
@@ -138,6 +169,21 @@ stringData:
 {{- end }}
 ---
 {{- end }}
+{{- if eq $state.backend "postgresql" }}
+# Agent-state DSN is kept in its own Secret so flowjet.existingSecret (LLM keys)
+# does not have to carry infrastructure credentials.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $full }}-postgres
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: flowjet
+type: Opaque
+stringData:
+  SOOTHE_POSTGRES_BASE_DSN: {{ include "flowspace.soothePostgresBaseDSN" . | quote }}
+---
+{{- end }}
 {{- if $fj.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -182,6 +228,13 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if and (eq $state.backend "postgresql") .Values.postgresql.enabled }}
+      # Soothe provisions its databases at startup; wait for the bundled PG first.
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z {{ include "flowspace.postgresql.fullname" . }} {{ .Values.postgresql.service.port }}; do echo waiting for postgresql; sleep 2; done"]
+      {{- end }}
       containers:
         - name: flowjet
           image: "{{ $fj.image.repository }}:{{ $fj.image.tag }}"
@@ -212,6 +265,14 @@ spec:
               value: soothe
             - name: FLOWJET_READY_TIMEOUT
               value: "30"
+            {{- if eq $state.backend "postgresql" }}
+            # Expanded as ${SOOTHE_POSTGRES_BASE_DSN} in nano.yml.
+            - name: SOOTHE_POSTGRES_BASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $full }}-postgres
+                  key: SOOTHE_POSTGRES_BASE_DSN
+            {{- end }}
             {{- if not $fromFiles }}
             - name: DASHSCOPE_BASE_URL
               value: {{ $fj.provider.baseUrl | quote }}

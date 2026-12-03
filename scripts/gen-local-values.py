@@ -25,6 +25,31 @@ OUT = CHART / "values.local.yaml"
 
 # ${VAR} in the nano.yml header comment is explanatory, not a real placeholder.
 IGNORED_VARS = {"VAR"}
+# The chart injects this DSN from a Secret; it is not a value to collect locally.
+CHART_SUPPLIED_VARS = {"SOOTHE_POSTGRES_BASE_DSN"}
+
+# Replacements for desktop sqlite/sqlite_vec state config. The DSN reference is
+# resolved in the pod, so no credentials are written into the generated values.
+PG_STATE_BLOCKS = {
+    "persistence": """persistence:
+  default_backend: postgresql
+  postgres_base_dsn: "${SOOTHE_POSTGRES_BASE_DSN}"
+  postgres_databases:
+    checkpoints: soothe_checkpoints
+    metadata: soothe_metadata
+    vectors: soothe_vectors
+    memory: soothe_memory
+""",
+    "vector_stores": """vector_stores:
+  - name: pgvector
+    provider_type: pgvector
+    dsn: null  # auto-resolved to the vectors database from postgres_base_dsn
+    index_type: hnsw
+""",
+    "vector_store_router": """vector_store_router:
+  default: "pgvector:soothe_default"
+""",
+}
 
 # Linux posture: sandbox on, landlock file isolation, no network policy.
 # Only the embedded copy is rewritten, never the desktop source config.
@@ -145,6 +170,36 @@ def _replace_os_sandbox_block(sandbox_enabled: bool, network_restricted: bool) -
     )
 
 
+def _use_postgres(nano: str) -> str:
+    """Replace desktop sqlite/sqlite_vec state config with PostgreSQL/pgvector.
+
+    The chart injects SOOTHE_POSTGRES_BASE_DSN into the flowjet pod, so the
+    embedded copy only carries the reference. All other keys stay verbatim.
+    """
+    lines = nano.splitlines(keepends=True)
+    out: list[str] = []
+    seen: set[str] = set()
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped.endswith(":") and stripped[:-1] in PG_STATE_BLOCKS and not lines[i][:1].isspace():
+            key = stripped[:-1]  # strip the trailing ':'
+            while out and out[-1].lstrip().startswith("#"):
+                out.pop()
+            i += 1
+            while i < len(lines) and (not lines[i].strip() or lines[i][:1].isspace()):
+                i += 1
+            out.append(PG_STATE_BLOCKS[key])
+            seen.add(key)
+            continue
+        out.append(lines[i])
+        i += 1
+    for key, block in PG_STATE_BLOCKS.items():
+        if key not in seen:
+            out.append("\n" + block)
+    return "".join(out)
+
+
 def main() -> None:
     contents: dict[str, str] = {}
     for name in ("nano.yml", "soothe.yml"):
@@ -154,12 +209,14 @@ def main() -> None:
         contents[name] = src.read_text()
     sandbox = _sandbox_enabled()
     network = _network_restricted()
-    contents["nano.yml"] = _adapt_for_container(contents["nano.yml"], sandbox, network)
+    contents["nano.yml"] = _use_postgres(
+        _adapt_for_container(contents["nano.yml"], sandbox, network)
+    )
 
     placeholders: set[str] = set()
     for text in contents.values():
         placeholders |= set(re.findall(r"\$\{(\w+)\}", text))
-    placeholders -= IGNORED_VARS
+    placeholders -= IGNORED_VARS | CHART_SUPPLIED_VARS
 
     env = {v: os.environ[v] for v in sorted(placeholders) if v in os.environ}
     missing = sorted(placeholders - set(env))
@@ -245,6 +302,7 @@ def main() -> None:
         + " | network restriction: "
         + ("ON (bwrap)" if network else "OFF (default)")
     )
+    print("agent state: PostgreSQL/pgvector (DSN injected by the chart)")
     if missing:
         print("unset placeholders (left empty, harmless if unused):",
               ", ".join(missing))

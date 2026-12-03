@@ -116,8 +116,11 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
 
 The bundled flowjet (2.4.1) is configured through values: `flowjet.agent.*`
 controls its name, rules and persona, and `flowjet.watchedSubdirs` selects the
-S3-synced folders. Sandbox is on with no network isolation by default. See
-[agent customization](charts/flowspace/README.md#customize-the-agent).
+S3-synced folders. Its agent state (checkpointer, metadata, memory and vectors)
+uses PostgreSQL/pgvector by default, in dedicated databases on the same
+instance as the flowspace server. Sandbox is on with no network isolation by
+default. See [agent customization](charts/flowspace/README.md#customize-the-agent)
+and [agent state](charts/flowspace/README.md#agent-state-postgresql).
 
 ## Configuration
 

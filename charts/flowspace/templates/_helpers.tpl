@@ -151,6 +151,32 @@ External:  externalDatabase.dsn if set, otherwise assembled from host/port/...
 {{- end -}}
 {{- end -}}
 
+{{/*
+PostgreSQL base DSN for the flowjet/soothe agent state. Soothe appends
+"/<database>" from postgres_databases to this value, so it MUST NOT contain a
+database path or a query string. TLS mode for an external server can be set
+with PGSSLMODE in flowjet.extraEnv.
+*/}}
+{{- define "flowspace.soothePostgresBaseDSN" -}}
+{{- $state := .Values.flowjet.state -}}
+{{- if $state.postgresBaseDsn -}}
+{{- $state.postgresBaseDsn -}}
+{{- else if .Values.postgresql.enabled -}}
+{{- $a := .Values.postgresql.auth -}}
+{{- printf "postgresql://%s:%s@%s:%v" $a.username $a.password (include "flowspace.postgresql.fullname" .) .Values.postgresql.service.port -}}
+{{- else if .Values.externalDatabase.dsn -}}
+{{- $u := urlParse .Values.externalDatabase.dsn -}}
+{{- $userinfo := "" -}}
+{{- if $u.userinfo -}}{{- $userinfo = printf "%s@" $u.userinfo -}}{{- end -}}
+{{- printf "%s://%s%s" $u.scheme $userinfo $u.host -}}
+{{- else -}}
+{{- $e := .Values.externalDatabase -}}
+{{- $userinfo := "" -}}
+{{- if $e.user -}}{{- $userinfo = printf "%s:%s@" $e.user $e.password -}}{{- end -}}
+{{- printf "postgresql://%s%s:%v" $userinfo $e.host $e.port -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Resolve S3 endpoint / credentials / bucket. */}}
 {{- define "flowspace.s3Endpoint" -}}
 {{- if .Values.minio.enabled -}}
