@@ -344,22 +344,32 @@ func (r SessionRecord) ToGen() gen.Session {
 	return out
 }
 
-func (s *Store) CreateSession(ctx context.Context, ownerID, workspaceID, name string) (gen.Session, error) {
+// CreateSession inserts a session. Without a caller-supplied id the server
+// generates one; with one, the create is idempotent (an existing session with
+// that id in the same workspace is returned unchanged, created=false). This
+// lets a BFF keep one stable conversation per workflow across deployments and
+// concurrent first requests.
+func (s *Store) CreateSession(ctx context.Context, ownerID, workspaceID, name string, id *string) (gen.Session, bool, error) {
 	if _, err := s.GetWorkspace(ctx, ownerID, workspaceID); err != nil {
-		return gen.Session{}, err
+		return gen.Session{}, false, err
 	}
-	id := NewSessionID()
-	_, err := s.pool.Exec(ctx,
-		`INSERT INTO sessions (id, workspace_id, name) VALUES ($1, $2, $3)`,
-		id, workspaceID, name)
+	sessionID := NewSessionID()
+	if id != nil && strings.TrimSpace(*id) != "" {
+		sessionID = strings.TrimSpace(*id)
+	}
+	tag, err := s.pool.Exec(ctx,
+		`INSERT INTO sessions (id, workspace_id, name) VALUES ($1, $2, $3)
+		 ON CONFLICT (id) DO NOTHING`,
+		sessionID, workspaceID, name)
 	if err != nil {
-		return gen.Session{}, err
+		return gen.Session{}, false, err
 	}
-	rec, err := s.GetSession(ctx, ownerID, workspaceID, id)
+	created := tag.RowsAffected() > 0
+	rec, err := s.GetSession(ctx, ownerID, workspaceID, sessionID)
 	if err != nil {
-		return gen.Session{}, err
+		return gen.Session{}, false, err
 	}
-	return rec.ToGen(), nil
+	return rec.ToGen(), created, nil
 }
 
 // GetSession resolves a session inside a workspace owned by ownerID.
@@ -498,10 +508,23 @@ func (s *Store) TouchSession(ctx context.Context, sessionID string) error {
 	return err
 }
 
-// ResetSession drops the ACP agent session binding and bumps reset_count.
+// ResetSession clears the persisted transcript, drops the ACP agent session
+// binding and bumps reset_count. Transcript deletion cascades to embeddings.
+// Both statements share a transaction so a reset can never leave a fresh ACP
+// binding attached to a stale transcript.
 func (s *Store) ResetSession(ctx context.Context, sessionID string) (gen.Session, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return gen.Session{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM session_messages WHERE session_id = $1`, sessionID); err != nil {
+		return gen.Session{}, err
+	}
 	var rec SessionRecord
-	err := s.pool.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`UPDATE sessions SET acp_session_id = '', status = 'idle', reset_count = reset_count + 1
 		 WHERE id = $1
 		 RETURNING id, workspace_id, name, status, acp_session_id, reset_count, last_used_at, created_at`,
@@ -512,6 +535,9 @@ func (s *Store) ResetSession(ctx context.Context, sessionID string) (gen.Session
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gen.Session{}, ErrNotFound
 		}
+		return gen.Session{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return gen.Session{}, err
 	}
 	return rec.ToGen(), nil

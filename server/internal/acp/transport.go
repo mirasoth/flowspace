@@ -19,13 +19,19 @@ import (
 // one JSON-RPC message per text frame. The adapters below bridge the two
 // framings. (Extracted from flowspace backend internal/agent/acp_transport.go.)
 
-const acpTextMessageTimeout = 300 * time.Second
+// newTransportAdapters binds one effective ACP silence budget to the reader
+// and writer of a single WebSocket (RFC-001 INV-2).
+func newTransportAdapters(conn *websocket.Conn, idleTimeout time.Duration) (*wsJSONWriter, *wsJSONReader) {
+	return &wsJSONWriter{conn: conn, idleTimeout: idleTimeout},
+		&wsJSONReader{conn: conn, idleTimeout: idleTimeout}
+}
 
 // wsJSONWriter converts each Write (one JSON message + '\n' from the SDK)
 // into a single WebSocket text frame.
 type wsJSONWriter struct {
-	conn *websocket.Conn
-	wmu  sync.Mutex
+	conn        *websocket.Conn
+	wmu         sync.Mutex
+	idleTimeout time.Duration
 }
 
 func (w *wsJSONWriter) Write(p []byte) (int, error) {
@@ -35,7 +41,7 @@ func (w *wsJSONWriter) Write(p []byte) (int, error) {
 	}
 	w.wmu.Lock()
 	defer w.wmu.Unlock()
-	if err := w.conn.SetWriteDeadline(time.Now().Add(acpTextMessageTimeout)); err != nil {
+	if err := w.conn.SetWriteDeadline(time.Now().Add(w.idleTimeout)); err != nil {
 		return 0, err
 	}
 	if err := w.conn.WriteMessage(websocket.TextMessage, []byte(msg)); err != nil {
@@ -48,10 +54,11 @@ func (w *wsJSONWriter) Write(p []byte) (int, error) {
 type wsJSONReader struct {
 	conn *websocket.Conn
 
-	mu      sync.Mutex
-	buf     []byte
-	eof     bool
-	readErr error
+	mu          sync.Mutex
+	buf         []byte
+	eof         bool
+	readErr     error
+	idleTimeout time.Duration
 }
 
 func (r *wsJSONReader) Read(p []byte) (int, error) {
@@ -66,7 +73,7 @@ func (r *wsJSONReader) Read(p []byte) (int, error) {
 		if r.eof {
 			return 0, r.readErr
 		}
-		_ = r.conn.SetReadDeadline(time.Now().Add(acpTextMessageTimeout))
+		_ = r.conn.SetReadDeadline(time.Now().Add(r.idleTimeout))
 		msgType, data, err := r.conn.ReadMessage()
 		if err != nil {
 			r.eof = true
@@ -96,7 +103,7 @@ func (w *wsJSONWriter) WriteClose() {
 	}
 	w.wmu.Lock()
 	defer w.wmu.Unlock()
-	_ = w.conn.SetWriteDeadline(time.Now().Add(acpTextMessageTimeout))
+	_ = w.conn.SetWriteDeadline(time.Now().Add(w.idleTimeout))
 	_ = w.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
 	_ = w.conn.Close()
 }

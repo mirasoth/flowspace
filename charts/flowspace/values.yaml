@@ -78,6 +78,9 @@ config:
   s3TLSEnabled: false
   s3Region: ""
   acpQueryTimeout: "30m"
+  # ACP WebSocket silence budget. Unset/values below acpQueryTimeout are
+  # normalized to the query budget (RFC-001 INV-1); a longer value is honoured.
+  acpIdleTimeout: "30m"
   acpAgentUrl: "ws://flowjet:8618/acp" # used only when flowjet.enabled=false
   embedding: # empty URL disables vector memory
     url: ""

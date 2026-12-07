@@ -31,6 +31,10 @@ type Config struct {
 	AcpAgentURL string
 	// AcpQueryTimeout bounds one agent turn.
 	AcpQueryTimeout time.Duration
+	// AcpIdleTimeout bounds silence on one ACP WebSocket
+	// (FLOWSPACE_ACP_IDLE_TIMEOUT). Load() derives it from AcpQueryTimeout
+	// when unset and clamps values shorter than AcpQueryTimeout (RFC-001 INV-1).
+	AcpIdleTimeout time.Duration
 	// MaxConcurrentTurns bounds service-wide in-flight agent turns
 	// across sessions and tasks; excess prompts get 429 (0 = unlimited).
 	MaxConcurrentTurns int
@@ -72,6 +76,14 @@ type Config struct {
 
 // Load reads configuration from environment with defaults.
 func Load() *Config {
+	queryTimeout := Duration(EnvAcpQueryTimeout, 30*time.Minute)
+	// A transport deadline shorter than the turn budget would silently kill
+	// long silent turns; derive the default from the query budget and clamp
+	// explicit values upward (RFC-001 INV-1/INV-4).
+	idleTimeout := Duration(EnvAcpIdleTimeout, queryTimeout)
+	if idleTimeout < queryTimeout {
+		idleTimeout = queryTimeout
+	}
 	return &Config{
 		Addr:               Str(EnvListen, ":8620"),
 		DatabaseURL:        Str(EnvDSN, ""),
@@ -83,7 +95,8 @@ func Load() *Config {
 		S3Region:           Str(EnvS3Region, ""),
 		S3BucketLookup:     Str(EnvS3BucketLookup, "auto"),
 		AcpAgentURL:        Str(EnvAcpAgentURL, "ws://127.0.0.1:8618/acp"),
-		AcpQueryTimeout:    Duration(EnvAcpQueryTimeout, 30*time.Minute),
+		AcpQueryTimeout:    queryTimeout,
+		AcpIdleTimeout:     idleTimeout,
 		MaxConcurrentTurns: int(Int64(EnvTurnLimit, 64)),
 		Owner:              Str(EnvOwner, "local"),
 		BasePath:           Str(EnvBasePath, ""),

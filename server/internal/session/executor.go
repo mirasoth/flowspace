@@ -234,7 +234,8 @@ func (e *Executor) executeTask(taskID string) {
 		defer cancelTimeout()
 
 		conn, dialErr := hostacp.DialConn(timeoutCtx, e.mgr.config.AgentURL, "",
-			workspaceCwd(task.WorkspaceID), e.mgr.taskStreamHandler(taskID, outcome))
+			workspaceCwd(task.WorkspaceID), e.mgr.taskStreamHandler(taskID, outcome),
+			e.mgr.config.ACPIldeTimeout)
 		if dialErr != nil {
 			taskErr = dialErr
 			return

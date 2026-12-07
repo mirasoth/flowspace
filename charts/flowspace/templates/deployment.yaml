@@ -127,6 +127,8 @@ spec:
               value: {{ include "flowspace.acpAgentUrl" . | quote }}
             - name: FLOWSPACE_ACP_QUERY_TIMEOUT
               value: {{ .Values.config.acpQueryTimeout | quote }}
+            - name: FLOWSPACE_ACP_IDLE_TIMEOUT
+              value: {{ .Values.config.acpIdleTimeout | quote }}
             - name: FLOWSPACE_OWNER
               value: {{ .Values.config.owner | quote }}
             - name: FLOWSPACE_BASE_PATH

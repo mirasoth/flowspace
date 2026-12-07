@@ -24,6 +24,9 @@ type Config struct {
 	AgentURL string
 	// QueryTimeout bounds one agent turn.
 	QueryTimeout time.Duration
+	// ACPIldeTimeout is the effective ACP WebSocket silence budget for every
+	// dial path in this manager (RFC-001 INV-3).
+	ACPIldeTimeout time.Duration
 	// MaxConcurrentTurns bounds service-wide in-flight turns across all
 	// sessions AND tasks (0 = unlimited). Excess requests get 429 / stay
 	// queued.
@@ -35,7 +38,12 @@ type Config struct {
 
 // DefaultConfig mirrors the env defaults.
 func DefaultConfig() Config {
-	return Config{AgentURL: "ws://127.0.0.1:8618/acp", QueryTimeout: 30 * time.Minute, MaxConcurrentTurns: 64}
+	return Config{
+		AgentURL:           "ws://127.0.0.1:8618/acp",
+		QueryTimeout:       30 * time.Minute,
+		ACPIldeTimeout:     defaultQueryTimeout,
+		MaxConcurrentTurns: 64,
+	}
 }
 
 const defaultQueryTimeout = 30 * time.Minute
@@ -153,6 +161,15 @@ func (m *Manager) TryReplayCompleted(sessionID string) (string, bool) {
 	defer m.mu.RUnlock()
 	content, ok := m.lastCompleted[sessionID]
 	return content, ok && content != ""
+}
+
+// ForgetCompleted drops the in-memory SSE replay cache. Reset/delete must call
+// it, otherwise a late subscriber could replay a reply from a transcript that
+// no longer exists.
+func (m *Manager) ForgetCompleted(sessionID string) {
+	m.mu.Lock()
+	delete(m.lastCompleted, sessionID)
+	m.mu.Unlock()
 }
 
 // ImageAttachment is one base64 image bound to a prompt.
@@ -296,7 +313,7 @@ func (m *Manager) runTurn(ctx context.Context, sessionID, workspaceID, message s
 
 func (m *Manager) dialTurn(ctx context.Context, storedAcpSession, workspaceID, sessionID string, outcome *turnOutcome) (*hostacp.Conn, error) {
 	return hostacp.DialConn(ctx, m.config.AgentURL, storedAcpSession, workspaceCwd(workspaceID),
-		m.streamHandler(sessionID, outcome))
+		m.streamHandler(sessionID, outcome), m.config.ACPIldeTimeout)
 }
 
 // streamHandler builds the session/update callback shared by chat turns and

@@ -349,12 +349,18 @@ func (s *Server) CreateSession(c *gin.Context, workspaceId gen.WorkspaceId) {
 	if req.Name != nil {
 		name = *req.Name
 	}
-	ses, err := s.svc.Store.CreateSession(c.Request.Context(), auth.OwnerID(c), string(workspaceId), name)
+	ses, created, err := s.svc.Store.CreateSession(
+		c.Request.Context(), auth.OwnerID(c), string(workspaceId), name, req.Id,
+	)
 	if err != nil {
 		notFound(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, ses)
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+	}
+	c.JSON(status, ses)
 }
 
 func (s *Server) ListSessions(c *gin.Context, workspaceId gen.WorkspaceId) {
@@ -423,6 +429,7 @@ func (s *Server) DeleteSession(c *gin.Context, workspaceId gen.WorkspaceId, sess
 	// Cancel any in-flight turn, then drop the record.
 	s.svc.Sessions.CancelTurn(string(sessionId))
 	s.svc.Sessions.Broadcaster().Close(string(sessionId))
+	s.svc.Sessions.ForgetCompleted(string(sessionId))
 	if err := s.svc.Store.DeleteSession(ctx, string(workspaceId), string(sessionId)); err != nil {
 		notFound(c, err)
 		return
@@ -503,6 +510,7 @@ func (s *Server) ResetSession(c *gin.Context, workspaceId gen.WorkspaceId, sessi
 		notFound(c, err)
 		return
 	}
+	s.svc.Sessions.ForgetCompleted(string(sessionId))
 	c.JSON(http.StatusOK, ses)
 }
 

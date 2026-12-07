@@ -101,15 +101,18 @@ type Conn struct {
 // establishes a session: a stored sessionID is resumed via session/load
 // (falling back to session/new), otherwise a new session is created with the
 // given cwd. The workspace ID used as cwd keys engine-side sync and sandbox
-// isolation.
-func DialConn(ctx context.Context, url string, storedSessionID, cwd string, onUpdate SessionUpdateFunc) (*Conn, error) {
+// isolation. idleTimeout is the effective ACP silence budget (RFC-001 INV-2/3).
+func DialConn(ctx context.Context, url string, storedSessionID, cwd string, onUpdate SessionUpdateFunc, idleTimeout time.Duration) (*Conn, error) {
+	if idleTimeout <= 0 {
+		return nil, fmt.Errorf("acp idle timeout must be positive: %s", idleTimeout)
+	}
 	impl := &clientImpl{onUpdate: onUpdate}
 	ws, err := Dial(ctx, url, dialAttempts, dialBackoff)
 	if err != nil {
 		return nil, err
 	}
-	writer := &wsJSONWriter{conn: ws}
-	conn := acp.NewClientSideConnection(impl, writer, &wsJSONReader{conn: ws})
+	writer, reader := newTransportAdapters(ws, idleTimeout)
+	conn := acp.NewClientSideConnection(impl, writer, reader)
 
 	initCtx, cancel := context.WithTimeout(ctx, initTimeout)
 	defer cancel()

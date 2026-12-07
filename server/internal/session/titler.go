@@ -62,11 +62,12 @@ type TitleGenerator struct {
 }
 
 // NewTitleGenerator wires the generator to the ACP agent and SSE broadcaster.
-func NewTitleGenerator(st TitleStore, agentURL string, broadcaster *Broadcaster) *TitleGenerator {
+// acpIdleTimeout is the effective ACP silence budget (RFC-001 INV-3).
+func NewTitleGenerator(st TitleStore, agentURL string, broadcaster *Broadcaster, acpIdleTimeout time.Duration) *TitleGenerator {
 	return &TitleGenerator{
 		st: st,
 		dial: func(ctx context.Context, cwd string, onUpdate hostacp.SessionUpdateFunc) (titleConn, error) {
-			return hostacp.DialConn(ctx, agentURL, "", cwd, onUpdate)
+			return hostacp.DialConn(ctx, agentURL, "", cwd, onUpdate, acpIdleTimeout)
 		},
 		broadcaster: broadcaster,
 		slots:       make(chan struct{}, titleMaxConcurrency),

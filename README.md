@@ -134,6 +134,8 @@ All settings are `FLOWSPACE_*` environment variables. Common ones:
 | `FLOWSPACE_S3_ACCESS_KEY` / `FLOWSPACE_S3_SECRET_KEY` | | S3 credentials |
 | `FLOWSPACE_S3_BUCKET` | `flowspace` | S3 bucket |
 | `FLOWSPACE_ACP_AGENT_URL` | `ws://127.0.0.1:8618/acp` | ACP agent endpoint |
+| `FLOWSPACE_ACP_QUERY_TIMEOUT` | `30m` | Per-turn agent budget |
+| `FLOWSPACE_ACP_IDLE_TIMEOUT` | `30m` | ACP WebSocket silence budget; defaults to the query timeout and is never allowed to be shorter (see [RFC-001](.platonic/specs/RFC-001-acp-silence-budget.md)) |
 | `FLOWSPACE_OWNER` | `local` | Default owner id |
 | `FLOWSPACE_BASE_PATH` | | Optional API path prefix for reverse-proxy deployments |
 | `FLOWSPACE_CORS_ALLOWED_ORIGINS` | | Comma-separated browser origins allowed to call `/v1` (empty disables CORS) |

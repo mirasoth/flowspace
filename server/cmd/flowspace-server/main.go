@@ -63,6 +63,7 @@ func main() {
 	sessions := session.NewManager(st, session.Config{
 		AgentURL:           cfg.AcpAgentURL,
 		QueryTimeout:       cfg.AcpQueryTimeout,
+		ACPIldeTimeout:     cfg.AcpIdleTimeout,
 		MaxConcurrentTurns: cfg.MaxConcurrentTurns,
 		HiddenDirs:         cfg.HiddenDirs,
 	})
@@ -89,7 +90,7 @@ func main() {
 	// Post-turn effects are registered unconditionally. Each effect runs in
 	// its own goroutine with its own timeout and panic guard so one slow or
 	// failing observer can never delay or break another (or the turn itself).
-	titler := session.NewTitleGenerator(st, cfg.AcpAgentURL, sessions.Broadcaster())
+	titler := session.NewTitleGenerator(st, cfg.AcpAgentURL, sessions.Broadcaster(), cfg.AcpIdleTimeout)
 	runObserver := func(name string, fn func()) {
 		go func() {
 			defer func() {

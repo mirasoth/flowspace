@@ -355,6 +355,10 @@ type SessionStatus string
 
 // SessionCreate defines model for SessionCreate.
 type SessionCreate struct {
+	// Id Optional caller-supplied id. When set, creation is idempotent: an
+	// existing session with this id in the workspace is returned unchanged
+	// (200 instead of 201).
+	Id   *string `json:"id,omitempty"`
 	Name *string `json:"name,omitempty"`
 }
 
@@ -3032,6 +3036,7 @@ func (r ListSessionsResponse) StatusCode() int {
 type CreateSessionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	JSON200      *Session
 	JSON201      *Session
 }
 
@@ -4125,6 +4130,13 @@ func ParseCreateSessionResponse(rsp *http.Response) (*CreateSessionResponse, err
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Session
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest Session
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

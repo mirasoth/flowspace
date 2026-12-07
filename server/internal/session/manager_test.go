@@ -111,3 +111,20 @@ func TestStreamHandlerInternalProgressDoesNotOverwriteUserVisibleThought(t *test
 		t.Fatalf("thought fallback = %q, want %q", got, text)
 	}
 }
+
+// A reset clears the persisted transcript; the in-memory SSE replay cache
+// must not resurrect the old reply for the next /events subscriber.
+func TestForgetCompletedDropsLateSubscriberReplay(t *testing.T) {
+	m := NewManager(nil, Config{})
+	m.mu.Lock()
+	m.lastCompleted["s1"] = "stale answer"
+	m.mu.Unlock()
+
+	if content, ok := m.TryReplayCompleted("s1"); !ok || content != "stale answer" {
+		t.Fatalf("replay before forget = %q, %v", content, ok)
+	}
+	m.ForgetCompleted("s1")
+	if _, ok := m.TryReplayCompleted("s1"); ok {
+		t.Fatal("replay survived a reset")
+	}
+}

@@ -53,6 +53,9 @@ const (
 
 	EnvAcpAgentURL     = "FLOWSPACE_ACP_AGENT_URL"
 	EnvAcpQueryTimeout = "FLOWSPACE_ACP_QUERY_TIMEOUT"
+	// EnvAcpIdleTimeout bounds silence on the ACP WebSocket. config.Load
+	// derives it from the query timeout and never lets it become shorter.
+	EnvAcpIdleTimeout = "FLOWSPACE_ACP_IDLE_TIMEOUT"
 
 	EnvOwner              = "FLOWSPACE_OWNER"
 	EnvBasePath           = "FLOWSPACE_BASE_PATH"
@@ -98,6 +101,7 @@ var Vars = []Var{
 	{EnvS3BucketLookup, KindEnum, "auto", false, "bucket lookup style: auto (default), dns (virtual-hosted-style for cloud S3), path (path-style for MinIO)"},
 	{EnvAcpAgentURL, KindURL, "ws://127.0.0.1:8618/acp", false, "ACP agent WebSocket endpoint (flowjet)"},
 	{EnvAcpQueryTimeout, KindDuration, "30m", false, "per-turn agent timeout"},
+	{EnvAcpIdleTimeout, KindDuration, "30m", false, "ACP WebSocket silence budget; never shorter than the per-turn agent timeout"},
 	{EnvOwner, KindString, "local", false, "default owner id when X-Owner header is absent"},
 	{EnvBasePath, KindString, "", false, "API mount prefix behind a reverse proxy (e.g. /v1/flowspace)"},
 	{EnvCORSAllowedOrigins, KindString, "", false, "comma-separated browser origins allowed to call /v1 (empty disables CORS)"},

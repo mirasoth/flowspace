@@ -26,7 +26,7 @@ type StoreAPI interface {
 	GetWorkspace(ctx context.Context, ownerID, workspaceID string) (gen.Workspace, error)
 	UpdateWorkspace(ctx context.Context, ownerID, workspaceID, name string) (gen.Workspace, error)
 	DeleteWorkspace(ctx context.Context, ownerID, workspaceID string) error
-	CreateSession(ctx context.Context, ownerID, workspaceID, name string) (gen.Session, error)
+	CreateSession(ctx context.Context, ownerID, workspaceID, name string, id *string) (gen.Session, bool, error)
 	GetSession(ctx context.Context, ownerID, workspaceID, sessionID string) (store.SessionRecord, error)
 	UpdateSession(ctx context.Context, ownerID, workspaceID, sessionID, name string) (gen.Session, error)
 	ListSessions(ctx context.Context, ownerID, workspaceID string) ([]gen.Session, error)

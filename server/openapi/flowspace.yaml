@@ -295,6 +295,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Session"
+        "200":
+          description: Existing session with the supplied id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
     get:
       operationId: listSessions
       summary: List sessions in the workspace
@@ -435,7 +441,8 @@ paths:
     post:
       operationId: resetSession
       summary: |
-        Reset a session: the next prompt starts a fresh ACP agent session.
+        Reset a session: clears the persisted transcript (and its embeddings)
+        so the next prompt starts a fresh ACP agent session.
         Workspace files are preserved.
       responses:
         "200":
@@ -841,6 +848,12 @@ components:
       properties:
         name:
           type: string
+        id:
+          type: string
+          description: |
+            Optional caller-supplied id. When set, creation is idempotent: an
+            existing session with this id in the workspace is returned unchanged
+            (200 instead of 201).
           maxLength: 200
 
     SessionUpdate:
