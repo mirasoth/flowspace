@@ -190,7 +190,7 @@ database, flowjet derives its base DSN from `externalDatabase` (see
 | `config.basePath` / `config.corsAllowedOrigins` | `""` | Reverse-proxy prefix / CORS allowlist |
 | `config.sseHeartbeatInterval` | `"10s"` | Comment heartbeat on silent `/events` streams; keep below client read-idle timeouts |
 | `flowjet.enabled` | `true` | Bundle the agent |
-| `flowjet.image.tag` | `2.4.1` | Agent image tag |
+| `flowjet.image.tag` | `2.5.0` | Agent image tag |
 | `flowjet.provider.apiKey` | `""` | LLM key (or `flowjet.existingSecret`) |
 | `flowjet.agent.*` / `watchedSubdirs` | Flowspace defaults | Agent identity, rules, S3-synced folders |
 | `flowjet.nano.sandbox.enabled` | `true` | File isolation |

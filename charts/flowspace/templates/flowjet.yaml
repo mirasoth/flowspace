@@ -241,7 +241,7 @@ spec:
               value: "0.0.0.0"
             - name: FLOWJET_PORT
               value: {{ $fj.service.port | quote }}
-            {{- /* 2.4.1 defaults HOME to /agent; pin to the PVC mount. */}}
+            {{- /* flowjet defaults HOME to /agent (verified through 2.5.0); pin to the PVC mount. */}}
             - name: FLOWJET_HOME
               value: "/flowjet"
             - name: SOOTHE_HOME
