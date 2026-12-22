@@ -74,6 +74,8 @@ config:
   # Comment heartbeat for silent SSE streams. Must stay below any proxy /
   # client read-idle timeout (e.g. xpark-flow agent.idleTimeoutS).
   sseHeartbeatInterval: "10s"
+  # Frames retained per stream for Last-Event-ID reconnect replay; 0 disables.
+  sseReplayLimit: 256
   s3BucketLookup: "path"
   s3TLSEnabled: false
   s3Region: ""

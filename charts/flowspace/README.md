@@ -189,6 +189,7 @@ database, flowjet derives its base DSN from `externalDatabase` (see
 | `service.port` | `8620` | HTTP port |
 | `config.basePath` / `config.corsAllowedOrigins` | `""` | Reverse-proxy prefix / CORS allowlist |
 | `config.sseHeartbeatInterval` | `"10s"` | Comment heartbeat on silent `/events` streams; keep below client read-idle timeouts |
+| `config.sseReplayLimit` | `256` | Frames kept per stream for `Last-Event-ID` reconnect replay; `0` disables |
 | `flowjet.enabled` | `true` | Bundle the agent |
 | `flowjet.image.tag` | `2.5.3` | Agent image tag |
 | `flowjet.provider.apiKey` | `""` | LLM key (or `flowjet.existingSecret`) |
