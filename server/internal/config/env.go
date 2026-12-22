@@ -67,6 +67,9 @@ const (
 	EnvTaskScan       = "FLOWSPACE_TASK_SCAN_INTERVAL"
 	// EnvSSEHeartbeat bounds silence on the long-lived /events streams.
 	EnvSSEHeartbeat = "FLOWSPACE_SSE_HEARTBEAT_INTERVAL"
+	// EnvSSEReplayLimit bounds how many frames per stream key are retained
+	// for reconnect replay (Last-Event-ID). Non-positive disables retention.
+	EnvSSEReplayLimit = "FLOWSPACE_SSE_REPLAY_LIMIT"
 	// EnvHiddenDirs extends the built-in hidden directory list (.workspace,
 	// .soothe). Comma-separated single path segments; see
 	// objectstore.NormalizeHiddenDirs.

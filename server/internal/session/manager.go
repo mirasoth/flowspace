@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -34,6 +35,10 @@ type Config struct {
 	// HiddenDirs extends the built-in hidden directory list. Prompt
 	// references pointing into a hidden directory are rejected.
 	HiddenDirs []string
+	// SSEReplayLimit bounds the frames retained per stream key for reconnect
+	// replay. Zero means DefaultReplayLimit; a negative value disables
+	// retention.
+	SSEReplayLimit int
 }
 
 // DefaultConfig mirrors the env defaults.
@@ -43,10 +48,20 @@ func DefaultConfig() Config {
 		QueryTimeout:       30 * time.Minute,
 		ACPIldeTimeout:     defaultQueryTimeout,
 		MaxConcurrentTurns: 64,
+		SSEReplayLimit:     DefaultReplayLimit,
 	}
 }
 
 const defaultQueryTimeout = 30 * time.Minute
+
+// replayLimit normalizes a configured replay bound: zero (unset) means the
+// default, a negative value disables retention.
+func replayLimit(configured int) int {
+	if configured == 0 {
+		return DefaultReplayLimit
+	}
+	return configured
+}
 
 // Manager drives agent turns for all sessions.
 type Manager struct {
@@ -81,7 +96,7 @@ func NewManager(st *store.Store, cfg Config) *Manager {
 	}
 	m := &Manager{
 		store:         st,
-		broadcaster:   NewBroadcaster(),
+		broadcaster:   NewBroadcasterWithReplay(replayLimit(cfg.SSEReplayLimit)),
 		config:        cfg,
 		gate:          newGate(),
 		lastCompleted: make(map[string]string),
@@ -296,12 +311,19 @@ func (m *Manager) runTurn(ctx context.Context, sessionID, workspaceID, message s
 	m.mu.Lock()
 	m.lastCompleted[sessionID] = content
 	m.mu.Unlock()
-	_ = m.store.AppendMessage(context.Background(), workspaceID, sessionID, "assistant", content, map[string]interface{}{
+	meta := map[string]interface{}{
 		"started_at":   startedAt.UTC().Format(time.RFC3339),
 		"completed_at": time.Now().UTC().Format(time.RFC3339),
 		"duration_ms":  elapsedMs,
 		"status":       "completed",
-	})
+	}
+	// A pause turn carries its structured envelope here so a client that
+	// reloads the transcript can rebuild the options widget without replaying
+	// the stream. Stored as raw JSON: flowspace does not parse the envelope.
+	if c := outcome.lastClarification(); c != "" {
+		meta["clarification"] = json.RawMessage(c)
+	}
+	_ = m.store.AppendMessage(context.Background(), workspaceID, sessionID, "assistant", content, meta)
 	_ = m.store.TouchSession(context.Background(), sessionID)
 	_ = m.store.SetSessionStatus(context.Background(), "idle", sessionID)
 	m.gate.Release(sessionID)
@@ -331,6 +353,17 @@ func (m *Manager) streamHandler(key string, outcome *turnOutcome) func(context.C
 		}
 		if thought := hostacp.UserVisibleThoughtFromUpdate(&n.Update); thought != "" {
 			outcome.recordThought(thought)
+		}
+		// A clarification chunk is an agent_message_chunk carrying an embedded
+		// resource instead of text. It is a pause, not answer content: it must
+		// not be folded into `content`, must not reset the message run, and
+		// must not be treated as a tool boundary — so it returns before the
+		// delta branch. The body is broadcast verbatim; flowspace never parses
+		// the envelope.
+		if body, ok := hostacp.ClarificationFromUpdate(&n.Update); ok {
+			outcome.recordClarification(body)
+			m.broadcast(key, Event{Type: "clarification", Data: body})
+			return nil
 		}
 		if hostacp.IsToolBoundaryUpdate(&n.Update) {
 			outcome.resetRun()

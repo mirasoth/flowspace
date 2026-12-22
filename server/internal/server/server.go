@@ -543,23 +543,50 @@ func (s *Server) GetSessionEvents(c *gin.Context, workspaceId gen.WorkspaceId, s
 	c.Writer.Flush()
 
 	b := s.svc.Sessions.Broadcaster()
-	ch := b.Subscribe(string(sessionId))
+	lastID := parseLastEventID(c.GetHeader("Last-Event-ID"))
+	replay, ch := b.SubscribeFrom(string(sessionId), lastID)
 	defer b.Unsubscribe(string(sessionId), ch)
 
-	// Late-subscriber replay: if no turn is running, deliver the last
-	// completed reply once so a client that missed the live stream still
-	// terminates correctly.
-	if !s.svc.Sessions.IsTurnActive(string(sessionId)) {
-		if content, ok := s.svc.Sessions.TryReplayCompleted(string(sessionId)); ok {
-			if !writeSSE(c, "complete", content) {
-				return
-			}
+	// Cursor reconnect: deliver the frames missed since Last-Event-ID before
+	// any live frame. The ring is authoritative for a cursor client, so the
+	// synthetic late-subscriber frames below are skipped — replaying them
+	// would duplicate a terminal frame the ring already carries.
+	for _, ev := range replay {
+		if !writeSSEEvent(c, ev) {
+			return
 		}
-	} else if !writeSSE(c, "status", "running") {
-		return
 	}
 
-	streamSSEEvents(c, ch, s.sseHeartbeatInterval())
+	if lastID <= 0 {
+		// Late-subscriber replay: if no turn is running, deliver the last
+		// completed reply once so a client that missed the live stream still
+		// terminates correctly.
+		if !s.svc.Sessions.IsTurnActive(string(sessionId)) {
+			if content, ok := s.svc.Sessions.TryReplayCompleted(string(sessionId)); ok {
+				if !writeSSE(c, "complete", content) {
+					return
+				}
+			}
+		} else if !writeSSE(c, "status", "running") {
+			return
+		}
+	}
+
+	streamSSEEventsFrom(c, ch, s.sseHeartbeatInterval(), lastID)
+}
+
+// parseLastEventID reads the SSE `Last-Event-ID` cursor. A missing or
+// malformed value yields 0, i.e. "no cursor".
+func parseLastEventID(raw string) int64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 0 {
+		return 0
+	}
+	return id
 }
 
 func writeSSE(c *gin.Context, event, data string) bool {
@@ -576,7 +603,13 @@ func writeSSEEvent(c *gin.Context, ev session.Event) bool {
 	default:
 		data = fmt.Sprintf("%v", v)
 	}
-	if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Type, strconv.Quote(data)); err != nil {
+	// The id line precedes the event line so a client that reconnects can send
+	// it back as Last-Event-ID. Frames with no id (synthetic writes) omit it.
+	idLine := ""
+	if ev.ID > 0 {
+		idLine = fmt.Sprintf("id: %d\n", ev.ID)
+	}
+	if _, err := fmt.Fprintf(c.Writer, "%sevent: %s\ndata: %s\n\n", idLine, ev.Type, strconv.Quote(data)); err != nil {
 		return false
 	}
 	c.Writer.Flush()
@@ -595,10 +628,19 @@ func writeSSEHeartbeat(c *gin.Context) bool {
 }
 
 // streamSSEEvents pumps broadcaster events into an SSE response, keeping the
-// connection warm while the agent is silent. The loop deliberately stays open
-// after a terminal event: clients own the disconnect, and closing here would
-// make EventSource reconnect and replay the last completed turn.
+// connection warm while the agent is silent. It is the no-cursor wrapper of
+// streamSSEEventsFrom.
 func streamSSEEvents(c *gin.Context, ch <-chan session.Event, interval time.Duration) {
+	streamSSEEventsFrom(c, ch, interval, 0)
+}
+
+// streamSSEEventsFrom pumps broadcaster events into an SSE response, keeping
+// the connection warm while the agent is silent. Live frames whose ID is not
+// greater than lastID were already delivered by the replay snapshot and are
+// skipped. The loop deliberately stays open after a terminal event: clients
+// own the disconnect, and closing here would make EventSource reconnect and
+// replay the last completed turn.
+func streamSSEEventsFrom(c *gin.Context, ch <-chan session.Event, interval time.Duration, lastID int64) {
 	if interval <= 0 {
 		interval = DefaultSSEHeartbeat
 	}
@@ -617,6 +659,9 @@ func streamSSEEvents(c *gin.Context, ch <-chan session.Event, interval time.Dura
 		case ev, ok := <-ch:
 			if !ok {
 				return
+			}
+			if ev.ID > 0 && ev.ID <= lastID {
+				continue
 			}
 			if !writeSSEEvent(c, ev) {
 				return

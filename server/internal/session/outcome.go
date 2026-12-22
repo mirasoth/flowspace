@@ -25,6 +25,9 @@ type turnOutcome struct {
 	all           stringWriter
 	lastMessageID string
 	lastThought   string
+	// clarification is the opaque JSON body of the last clarification
+	// envelope seen in this turn, persisted as assistant-row metadata.
+	clarification string
 }
 
 type stringWriter struct {
@@ -70,6 +73,23 @@ func (o *turnOutcome) recordThought(thought string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.lastThought = thought
+}
+
+// recordClarification remembers the opaque JSON body of the last clarification
+// envelope carried by this turn. The body is stored verbatim; flowspace never
+// parses it.
+func (o *turnOutcome) recordClarification(body string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.clarification = body
+}
+
+// lastClarification returns the opaque JSON body of the last clarification
+// envelope seen in this turn, or "" when the turn asked nothing.
+func (o *turnOutcome) lastClarification() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.clarification
 }
 
 // finalContent returns the final reply: the last message run, falling back to

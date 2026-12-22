@@ -66,6 +66,7 @@ func main() {
 		ACPIldeTimeout:     cfg.AcpIdleTimeout,
 		MaxConcurrentTurns: cfg.MaxConcurrentTurns,
 		HiddenDirs:         cfg.HiddenDirs,
+		SSEReplayLimit:     cfg.SSEReplayLimit,
 	})
 
 	// Vector memory: OpenAI-compatible embedding provider → pgvector.

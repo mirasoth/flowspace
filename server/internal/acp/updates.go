@@ -75,6 +75,40 @@ func MessageDeltaFromUpdate(update *acp.SessionUpdate) string {
 	return TextFromContentBlock(update.AgentMessageChunk.Content)
 }
 
+// ClarificationResourceURIPrefix identifies an embedded clarification payload
+// on an agent message chunk. The scheme belongs to the producer (flowjet);
+// flowspace treats the body as opaque JSON and never parses the envelope.
+const ClarificationResourceURIPrefix = "flowjet://clarification/"
+
+// ClarificationFromUpdate returns the body of an embedded clarification
+// resource carried by an agent message chunk, verbatim. ok is false for every
+// other update shape: a non-message chunk, a text/image/audio chunk, a resource
+// link, a blob resource, a foreign URI scheme, or a non-JSON MIME type.
+//
+// The body is never parsed or validated here — only its transport identity is
+// checked — so an envelope schema change in the producer needs no flowspace
+// change.
+func ClarificationFromUpdate(update *acp.SessionUpdate) (body string, ok bool) {
+	if update == nil || update.AgentMessageChunk == nil {
+		return "", false
+	}
+	block := update.AgentMessageChunk.Content.Resource
+	if block == nil {
+		return "", false
+	}
+	contents := block.Resource.TextResourceContents
+	if contents == nil {
+		return "", false
+	}
+	if !strings.HasPrefix(contents.Uri, ClarificationResourceURIPrefix) {
+		return "", false
+	}
+	if contents.MimeType != nil && *contents.MimeType != "application/json" {
+		return "", false
+	}
+	return contents.Text, true
+}
+
 // MessageIDFromUpdate returns the ACP messageId of a message chunk, if the
 // agent emits one. A change in messageId indicates a new message run — a
 // stronger boundary than tool events alone.

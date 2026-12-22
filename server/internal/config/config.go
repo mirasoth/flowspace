@@ -60,6 +60,9 @@ type Config struct {
 	// heartbeat (FLOWSPACE_SSE_HEARTBEAT_INTERVAL). It must stay well below
 	// any read-idle timeout on the path to the client.
 	SSEHeartbeat time.Duration
+	// SSEReplayLimit bounds the frames retained per stream key for reconnect
+	// replay (FLOWSPACE_SSE_REPLAY_LIMIT). Non-positive disables retention.
+	SSEReplayLimit int
 	// Embedding provider (OpenAI-compatible /embeddings endpoint) for the
 	// vector memory. Empty BaseURL disables vector memory.
 	EmbeddingBaseURL string
@@ -105,6 +108,7 @@ func Load() *Config {
 		TaskWorkers:        int(Int64(EnvTaskWorkers, 4)),
 		TaskScanInterval:   Duration(EnvTaskScan, 5*time.Second),
 		SSEHeartbeat:       Duration(EnvSSEHeartbeat, 10*time.Second),
+		SSEReplayLimit:     int(Int64(EnvSSEReplayLimit, 256)),
 		EmbeddingBaseURL:   Str(EnvEmbeddingURL, ""),
 		EmbeddingAPIKey:    Str(EnvEmbeddingAPIKey, ""),
 		EmbeddingModel:     Str(EnvEmbeddingModel, ""),

@@ -128,3 +128,71 @@ func TestForgetCompletedDropsLateSubscriberReplay(t *testing.T) {
 		t.Fatal("replay survived a reset")
 	}
 }
+
+func clarificationChunk(messageID, body string) acpsdk.SessionUpdate {
+	mime := "application/json"
+	update := acpsdk.UpdateAgentMessage(acpsdk.ContentBlock{
+		Resource: &acpsdk.ContentBlockResource{
+			Type: "resource",
+			Resource: acpsdk.EmbeddedResourceResource{
+				TextResourceContents: &acpsdk.TextResourceContents{
+					Uri:      "flowjet://clarification/i1",
+					Text:     body,
+					MimeType: &mime,
+				},
+			},
+		},
+	})
+	update.AgentMessageChunk.MessageId = &messageID
+	return update
+}
+
+// A pause turn must surface the structured envelope on its own event, keep the
+// body verbatim, and never turn into answer content.
+func TestStreamHandlerBroadcastsClarificationVerbatim(t *testing.T) {
+	const body = `{"type":"ask_user","version":1,"interrupt_ids":["i1"],"questions":[{"question":"Which?","header":"Pick","options":[{"label":"A","description":""}]}]}`
+	outcome, events := runStreamHandler(t, "s1", clarificationChunk("m1", body))
+
+	if got := outcome.lastClarification(); got != body {
+		t.Fatalf("recorded clarification = %q, want verbatim %q", got, body)
+	}
+	if got := outcome.finalContent(); got != "" {
+		t.Fatalf("clarification became answer content: %q", got)
+	}
+	var seen string
+	for _, ev := range events {
+		if ev.Type == "clarification" {
+			seen, _ = ev.Data.(string)
+		}
+		if ev.Type == "delta" {
+			t.Fatalf("clarification emitted a delta: %#v", events)
+		}
+	}
+	if seen != body {
+		t.Fatalf("clarification event body = %q, want verbatim %q", seen, body)
+	}
+}
+
+// The envelope rides a different messageId than the Markdown card that precedes
+// it in `both` mode; it must not reset the message run and lose the card.
+func TestStreamHandlerClarificationDoesNotResetMessageRun(t *testing.T) {
+	const card = "**Which one?**\n- A\n- B"
+	first := acpsdk.UpdateAgentMessageText(card)
+	firstID := "m1"
+	first.AgentMessageChunk.MessageId = &firstID
+
+	outcome, events := runStreamHandler(t, "s1",
+		first,
+		clarificationChunk("m2", `{"type":"ask_user"}`),
+	)
+
+	if got := outcome.finalContent(); got != card {
+		t.Fatalf("final content = %q, want the Markdown card %q", got, card)
+	}
+	if !hasEvent(events, "clarification") {
+		t.Fatalf("clarification event missing: %#v", events)
+	}
+	if outcome.lastClarification() == "" {
+		t.Fatal("clarification not recorded on the outcome")
+	}
+}
