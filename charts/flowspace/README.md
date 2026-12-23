@@ -191,7 +191,7 @@ database, flowjet derives its base DSN from `externalDatabase` (see
 | `config.sseHeartbeatInterval` | `"10s"` | Comment heartbeat on silent `/events` streams; keep below client read-idle timeouts |
 | `config.sseReplayLimit` | `256` | Frames kept per stream for `Last-Event-ID` reconnect replay; `0` disables |
 | `flowjet.enabled` | `true` | Bundle the agent |
-| `flowjet.image.tag` | `2.5.3` | Agent image tag |
+| `flowjet.image.tag` | `2.5.4` | Agent image tag |
 | `flowjet.provider.apiKey` | `""` | LLM key (or `flowjet.existingSecret`) |
 | `flowjet.agent.*` / `watchedSubdirs` | Flowspace defaults | Agent identity, rules, S3-synced folders |
 | `flowjet.nano.sandbox.enabled` | `true` | File isolation |
