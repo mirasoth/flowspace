@@ -155,7 +155,7 @@ flowjet:
     env: {}
   image:
     repository: registry.cn-hangzhou.aliyuncs.com/lacogito/flowjet-server
-    tag: "2.5.4"
+    tag: "2.5.5"
     pullPolicy: IfNotPresent
   replicas: 1 # single replica: workspace state is on an RWO PVC
   service:
