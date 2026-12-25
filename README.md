@@ -114,7 +114,7 @@ helm upgrade --install flowspace ./charts/flowspace -n flowspace \
   --create-namespace -f ./charts/flowspace/values.local.yaml --wait
 ```
 
-The bundled flowjet (2.5.6) is configured through values: `flowjet.agent.*`
+The bundled flowjet (2.5.7) is configured through values: `flowjet.agent.*`
 controls its name, rules and persona, and `flowjet.watchedSubdirs` selects the
 S3-synced folders. Its agent state (checkpointer, metadata, memory and vectors)
 uses PostgreSQL/pgvector by default, in dedicated databases on the same
